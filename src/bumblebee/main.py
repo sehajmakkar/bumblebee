@@ -12,7 +12,7 @@ from pathlib import Path
 from loguru import logger
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADParams
-from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
+from pipecat.observers.user_bot_latency_observer import MeasuredFrom, UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -25,6 +25,7 @@ from pipecat.services.cartesia.tts import CartesiaTTSService
 from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.services.google.llm import GoogleLLMService
 from pipecat.transcriptions.language import Language
+from pipecat.transports.base_transport import TransportParams
 from pipecat.transports.local.audio import LocalAudioTransport, LocalAudioTransportParams
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
@@ -42,15 +43,20 @@ TURNS_LOG = ROOT / "logs" / "turns.jsonl"
 def build_task(cfg: dict) -> PipelineWorker:
     a, v = cfg["audio"], cfg["vad"]
 
-    # Transport: PyAudio mic + speaker, opened once and kept open (Day 1: startup costs ~11 ms).
-    transport = LocalAudioTransport(
-        LocalAudioTransportParams(
-            audio_in_enabled=True,
-            audio_out_enabled=True,
-            audio_in_sample_rate=a["in_sample_rate"],
-            audio_out_sample_rate=a["out_sample_rate"],
-        )
+    # Transport: mic + speaker, opened once and kept open (Day 1: startup costs ~11 ms).
+    # "vpio" = Apple voice processing (echo cancellation, D-012); "pyaudio" = raw, no AEC.
+    io = dict(
+        audio_in_enabled=True,
+        audio_out_enabled=True,
+        audio_in_sample_rate=a["in_sample_rate"],
+        audio_out_sample_rate=a["out_sample_rate"],
     )
+    if a["transport"] == "vpio":
+        from bumblebee.transports.vpio import VPIOTransport
+
+        transport = VPIOTransport(TransportParams(**io))
+    else:
+        transport = LocalAudioTransport(LocalAudioTransportParams(**io))
 
     # The three providers: each keeps one websocket/stream open for the whole session.
     stt = DeepgramSTTService(
@@ -73,15 +79,21 @@ def build_task(cfg: dict) -> PipelineWorker:
     # Conversation memory + turn-taking. The user aggregator collects transcripts into a turn.
     # Silero VAD says "speech started/stopped". Smart Turn v3 (Pipecat's default stop strategy)
     # then decides whether the turn is actually over.
-    # Turn START uses our echo guard: while the bot talks, only real words can interrupt (C-003).
+    # Turn START: with AEC, Pipecat's default (VAD → instant barge-in). Without AEC (or as a
+    # backstop), our echo guard: while the bot talks, only real new words can interrupt (C-003).
     speech = BotSpeech()
     e = cfg["echo_guard"]
-    start = EchoGuardUserTurnStartStrategy(
-        speech,
-        min_words=e["min_words"],
-        max_echo_overlap=e["max_echo_overlap"],
-        tail_secs=e["tail_secs"],
-    )
+    start = None
+    if e["enabled"]:
+        start = [
+            EchoGuardUserTurnStartStrategy(
+                speech,
+                min_novel_words=e["min_novel_words"],
+                strong_novel_words=e["strong_novel_words"],
+                max_echo_overlap=e["max_echo_overlap"],
+                tail_secs=e["tail_secs"],
+            )
+        ]
     context = LLMContext()
     aggregators = LLMContextAggregatorPair(
         context,
@@ -91,7 +103,7 @@ def build_task(cfg: dict) -> PipelineWorker:
                     confidence=v["confidence"], start_secs=v["start_secs"], stop_secs=v["stop_secs"]
                 )
             ),
-            user_turn_strategies=UserTurnStrategies(start=[start]),  # stop = Smart Turn v3 default
+            user_turn_strategies=UserTurnStrategies(start=start),  # stop = Smart Turn v3 default
         ),
     )
 
@@ -112,6 +124,8 @@ def build_task(cfg: dict) -> PipelineWorker:
 
     @latency.event_handler("on_latency_breakdown")
     async def on_breakdown(_observer, breakdown):
+        if breakdown.measured_from != MeasuredFrom.USER_SILENCE:
+            return  # greeting / turns without a measured end of speech aren't V2V samples
         print("\n" + "\n".join(breakdown.turn_contribution_lines()))
         TURNS_LOG.parent.mkdir(exist_ok=True)
         with TURNS_LOG.open("a") as f:

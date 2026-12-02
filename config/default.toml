@@ -1,6 +1,7 @@
 # Bumblebee runtime config. Swapping a provider or model = editing this file (D-004).
 
 [audio]
+transport = "vpio"        # "vpio" = Apple voice processing with echo cancellation | "pyaudio" = raw, no AEC
 in_sample_rate = 16000    # what STT wants
 out_sample_rate = 24000   # what TTS returns
 
@@ -9,9 +10,11 @@ confidence = 0.7
 start_secs = 0.2          # speech must last this long to count as "started"
 stop_secs = 0.2           # silence this long → "stopped" (then Smart Turn decides if the turn is over)
 
-[echo_guard]              # C-003: no AEC yet, so the bot must not interrupt itself
-min_words = 2             # while the bot talks, need at least this many transcribed words to barge in
-max_echo_overlap = 0.6    # …and at most 60% of them may be words the bot is currently saying
+[echo_guard]              # C-003: text-level backstop. Needed with "pyaudio"; optional with "vpio" (AEC)
+enabled = false           # false → Pipecat default: VAD starts the turn = fast barge-in
+min_novel_words = 2       # while the bot talks: need ≥ 2 words the bot ISN'T saying…
+max_echo_overlap = 0.5    # …that outnumber the echo words (compared phonetically)…
+strong_novel_words = 3    # …or ≥ 3 new words regardless (you talking over a long echo)
 tail_secs = 1.0           # keep filtering this long after the bot stops (late STT echo)
 
 [stt]
