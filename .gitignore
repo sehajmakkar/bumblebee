@@ -1,0 +1,33 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# runtime output
+logs/
+labs/out/
+*.wav
+!bench/**/samples/*.wav
+
+# user voice recordings stay private (D-009)
+bench/**/audio/
+
+# model caches
+*.onnx
+models/
+
+# macOS / Swift
+.DS_Store
+.build/
+DerivedData/
+xcuserdata/
+
+# Claude Code local settings
+.claude/settings.local.json

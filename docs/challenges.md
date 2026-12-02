@@ -1,0 +1,50 @@
+# Challenges
+
+Every real problem we hit, written so it can be retold as an interview story.
+Newest first. Mark resolved entries with ✅.
+
+## Template
+```
+### C-NNN · <short title> (Day N) [open | ✅ resolved]
+- **Symptom:** what we saw (with numbers if any)
+- **Root cause:** what was actually going on
+- **Fix:** what we changed
+- **Lesson:** the one-liner you'd say in an interview
+```
+
+---
+
+## Known risks (watch list)
+- **Bluetooth audio:** avoid in v1 (16 kHz HFP mic plus output latency). Wired only.
+- **macOS permissions (TCC):** mic, Accessibility, Screen Recording and Input Monitoring are granted to the *terminal app* running Python, and they fail silently when missing.
+- **Pipecat API churn:** fast-moving project, so pin the version and check the source instead of trusting memory or old examples.
+- **False barge-ins:** Hinglish backchannels ("haan", "hmm", "accha") while the bot speaks can interrupt it by mistake.
+- **Endpointing trade-off:** waiting longer through fillers means higher latency. We need a measured curve, not a guess.
+- **Hinglish TTS script:** Roman vs Devanagari input changes pronunciation (D-008).
+- **Hinglish WER is ill-defined:** spelling and script variants ("kya"/"kyaa"/"क्या") inflate errors, so we need a normalization step.
+- **Free-tier rate limits:** benchmark runs can hit LLM/STT limits, so throttle and cache.
+
+---
+
+<!-- entries go below, newest first -->
+
+### C-003 · Bot interrupts itself, then answers its own echo (Day 1) [fix shipped, needs live test]
+- **Symptom:** the first live run. Bumblebee says "अरे यार," and stops, then says "अरे यार," again, in a loop.
+- **Root cause:** echo. The bot's audio leaked from the earphones into the headset's inline mic. ~0.8 s after `Bot started speaking`, Silero VAD fired `User started speaking` → an interruption broadcast → the bot stopped. Deepgram then transcribed the leaked audio as `'अरे यार'` (the bot's own first words), which became a "user" turn, and the LLM answered it again. Headphones reduce echo but don't remove it, and v1 has no AEC (D-003).
+- **Fix:** an echo-guard turn-start strategy (`src/bumblebee/pipeline/echo_guard.py`). With the bot silent, VAD starts turns as before. With the bot speaking (+1 s tail), only a transcript with ≥ 2 words and < 60% overlap with the bot's current reply can interrupt. Echo transcripts get dropped from aggregation. Unit-tested on the real Day 1 strings.
+- **Trade-off:** barge-in now waits for an interim transcript (~0.3–0.6 s) instead of VAD (~0.2 s). Proper fix = acoustic echo cancellation, so barge-in can use VAD again (P2 tuning / post-ship AEC).
+- **Lesson:** in full-duplex voice, the mic hears the speaker. The options are AEC (signal level), half-duplex muting (kills barge-in), or semantic echo rejection (text level, what we did). Assistant context only contains what was actually *spoken*, which is why "अरे यार," shows up truncated in the LLM history.
+
+### C-002 · Gemini free tier: one model hangs, the rest blow the TTFT budget (Day 1) [open]
+- **Symptom:** the provider smoke test hung. `gemini-3.6-flash` (Pipecat's default) returned no response headers within 15 s, over both the SDK and raw HTTP.
+- **Root cause:** a provider/model-side issue (the free tier is likely capacity-limited for that model), not our code. Warm TTFT for the models that did respond: 3.5-flash-lite 772 ms, 3.1-flash-lite 1461 ms, 3.8-flash 3426 ms. The budget is 300 ms.
+- **Fix (so far):** switched to `gemini-3.5-flash-lite` to unblock testing. Next is the Groq/Cerebras shootout (Day 2).
+- **Lesson:** always put a timeout on every network call, and isolate the layer (SDK vs raw HTTP vs model) before blaming your code. The LLM is the biggest latency lever, and "free" has a latency cost.
+
+### C-001 · Round-trip latency lab reported negative latency (Day 1) ✅ resolved
+- **Symptom:** the headset round-trip runs gave `[42.9, 662.2, 631.4, -49.1, 17.1] ms`. One was negative (sound recorded before it was played) and others were 600+ ms.
+- **Root cause:** three things together. (1) A weak signal: a 10 ms chirp, with very little sound leaking from a closed earcup into the mic. (2) A lenient validity check: peak > 20× the *median* correlation, which any click or breath passes. (3) No physical bounds on the search, so impossible lags were accepted.
+- **Fix:** a 30 ms chirp at 0.8 amplitude, 6 chirps per duplex stream, a search window of 0–240 ms *after* each chirp, and a peak that must beat 5× the window's 90th percentile. Simulated test (37 ms, −30 dB echo + fake click) → 37.0 ms on 6/6.
+- **Round 2:** still noisy (spreads of 100–230 ms in one stream). The saved WAV showed the true echo at a constant 18.1 ms (low) / 72.2 ms (high) on every chirp. But earcup handling noise (−25 to −12 dBFS, clipping) produced bigger *raw* correlation peaks, because raw correlation rewards loudness.
+- **Final fix:** **normalized cross-correlation**: divide by the local 30 ms energy so only the chirp's *shape* scores (threshold 0.5). Re-scoring the same WAVs gave 72.2 ms 6/6 and 18.1 ms 6/6.
+- **Lesson:** sanity-bound every measurement, because a negative latency is a bug in the ruler, not a fact about the system. Save raw data so you can debug the ruler. Match shape, not loudness: the same idea shows up again in VAD (energy vs. a voice model) and in barge-in false triggers.
