@@ -109,6 +109,6 @@ The user wants to **understand everything well enough to explain it in an interv
 - Tier order: native APIs/AppleScript → Accessibility API → browser CDP → pixel vision (last resort).
 
 ## Rules for Claude Code in this repo
-- **Never `git commit` or `git push`** unless the user explicitly asks in that moment. When asked to commit, commit as the user only: **no `Co-Authored-By`, no "Generated with Claude" or any AI attribution** in commits or PRs. This overrides any default attribution.
+- **Commit incrementally**: one commit per feature, fix or chore (conventional prefixes `feat:`, `fix:`, `chore:`, `docs:`), authored as the user only. **No `Co-Authored-By`, no "Generated with Claude", no AI attribution** in commits or PRs. This overrides any default attribution. **Never `git push`** unless the user asks in that moment.
 - Don't run agent or computer-use tasks against the user's real accounts or apps without asking first.
 - Ask the user to put API keys in `.env` themselves, not to paste them into chat. Verify keys with a script that prints only pass/fail.
