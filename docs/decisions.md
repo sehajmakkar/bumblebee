@@ -16,7 +16,7 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 | D-009 | 2026-12-02 | User voice recordings stay out of the public repo | Decided |
 | D-010 | 2026-12-02 | 9-day sprint: ship v1 Dec 10, scope cut | Decided |
 | D-011 | 2026-12-02 | No standalone labs: concept + key code, learn by testing the product | Decided |
-| D-012 | 2026-12-02 | Echo: signal-level AEC needed; text-level guard is only a fallback | Open |
+| D-012 | 2026-12-02 | Echo: Apple VPIO AEC transport; text-level guard as optional backstop | Decided |
 
 ---
 
@@ -76,8 +76,8 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 - **Decision:** each concept = a crash lesson + the 10–30 key lines from the real implementation. The user learns by testing the product. `labs/01_*` stays as-is (the round-trip numbers came from it).
 - **Trade-off:** less from-scratch depth on some concepts. This is offset by explaining Pipecat's internals at the point where we use them.
 
-### D-012 · Echo handling: signal-level AEC vs the text-level guard (Open)
+### D-012 · Echo handling: Apple VPIO AEC; the text-level guard is a backstop (Decided)
 - **Context:** C-003. The local PyAudio transport has no AEC, and Pipecat itself doesn't implement AEC. It relies on the client side of the transport (browser/mobile WebRTC stacks running AEC3, or OS voice processing). Pipecat's audio filters (Krisp, RNNoise, Koala, ai-coustics) are noise suppression, not echo cancellation.
 - **Text-level guard (shipped):** phonetic overlap between the transcript and the bot's reply. It catches most echo, but it's slow (waits for STT, ~0.3–0.6 s) and fundamentally ambiguous: the user's "रुको" vs the bot's "रुके" → same skeleton.
 - **Options:** (a) Apple Voice Processing I/O (FaceTime/Siri's AEC) via AVAudioEngine `setVoiceProcessingEnabled`, as a custom Pipecat transport through pyobjc, which later moves into the Swift app. (b) Pipecat SmallWebRTC transport + a browser page (Chrome AEC3). (c) WebRTC AEC3 Python bindings as an input filter, using the bot's output as the reference.
-- **Leaning:** (a). It's native, it's what ships on Macs, and it's the same API the Swift app will use.
+- **Decision:** (a), chosen by the user on Day 1. Built as `src/bumblebee/transports/vpio.py`: one AVAudioEngine, an input tap → 16 kHz resample → Pipecat, Pipecat output → AVAudioPlayerNode paced 60 ms ahead, and `player.stop()` on interruption. Ducking of other audio set to minimum. Known cost: 100 ms tap blocks (C-004).

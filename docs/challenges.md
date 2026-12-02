@@ -28,11 +28,20 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
-### C-003 · Bot interrupts itself, then answers its own echo (Day 1) [fix shipped, needs live test]
+### C-004 · AVAudioEngine delivers mic audio in 100 ms blocks (Day 1) [open, accepted for now]
+- **Symptom:** VPIO capture through `installTap` gave 4,800-frame buffers (100 ms at 48 kHz) whether we asked for 10 ms or 20 ms (measured, 15 callbacks in 1.5 s).
+- **Impact:** captured audio arrives up to 100 ms late (~50 ms on average), which adds to endpointing and barge-in latency.
+- **Tried:** `AVAudioSinkNode` gives 512-frame (10.7 ms) callbacks, but pyobjc's `AudioBufferList` bridging has no buffer access and **segfaulted** (exit 139) on indexing.
+- **Next:** the raw `kAudioUnitSubType_VoiceProcessingIO` AudioUnit via ctypes (10–20 ms render callbacks), or native capture in the Swift app.
+- **Lesson:** high-level audio APIs trade latency for convenience. Measure the buffer size you actually get, not the one you asked for.
+
+### C-003 · Bot interrupts itself, then answers its own echo (Day 1) [AEC shipped, needs live test]
 - **Symptom:** the first live run. Bumblebee says "अरे यार," and stops, then says "अरे यार," again, in a loop.
 - **Root cause:** echo. The bot's audio leaked from the earphones into the headset's inline mic. ~0.8 s after `Bot started speaking`, Silero VAD fired `User started speaking` → an interruption broadcast → the bot stopped. Deepgram then transcribed the leaked audio as `'अरे यार'` (the bot's own first words), which became a "user" turn, and the LLM answered it again. Headphones reduce echo but don't remove it, and v1 has no AEC (D-003).
 - **Fix:** an echo-guard turn-start strategy (`src/bumblebee/pipeline/echo_guard.py`). With the bot silent, VAD starts turns as before. With the bot speaking (+1 s tail), only a transcript with ≥ 2 words and < 60% overlap with the bot's current reply can interrupt. Echo transcripts get dropped from aggregation. Unit-tested on the real Day 1 strings.
 - **Trade-off:** barge-in now waits for an interim transcript (~0.3–0.6 s) instead of VAD (~0.2 s). Proper fix = acoustic echo cancellation, so barge-in can use VAD again (P2 tuning / post-ship AEC).
+- **Round 2:** the guard held for reply 1, then 6 of 8 "barge-ins" in the next replies were echo. Cause: **script mismatch**. Gemini drifted to Roman Hinglish ("bilkul sahi") while Deepgram transcribes the echo in Devanagari ("बिल्कुल सही"). Spelling variants (हाँ/हां) also counted as new words. Fix: compare **phonetic consonant skeletons** (बिल्कुल → blkl ← bilkul), plus a new rule (≥ 2 new words that outnumber the echo words, or ≥ 3 new words). All 7 real echo strings are now ignored. Limit: the user's "रुको" and the bot's "रुके" share the skeleton `rk`, so text alone can't separate them.
+- **Real fix (D-012):** signal-level AEC through Apple Voice Processing I/O: one AVAudioEngine owns mic + speaker, so macOS has the reference signal and subtracts the echo. `audio.transport = "vpio"`. The echo guard became an optional backstop (`echo_guard.enabled`), so barge-in goes back to fast VAD. `scripts/echo_check.py` measures the echo, A/B.
 - **Lesson:** in full-duplex voice, the mic hears the speaker. The options are AEC (signal level), half-duplex muting (kills barge-in), or semantic echo rejection (text level, what we did). Assistant context only contains what was actually *spoken*, which is why "अरे यार," shows up truncated in the LLM history.
 
 ### C-002 · Gemini free tier: one model hangs, the rest blow the TTFT budget (Day 1) [open]
