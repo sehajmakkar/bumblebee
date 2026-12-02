@@ -1,0 +1,37 @@
+[project]
+name = "bumblebee"
+version = "0.1.0"
+description = "Hinglish voice-first AI agent for macOS"
+authors = [
+    { name = "Sehaj Preet", email = "codewithsehaj@gmail.com" }
+]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx>=0.29.0",
+    "loguru>=0.7.3",
+    "numpy>=2.5.5",
+    "pipecat-ai[cartesia,deepgram,google,local,silero]>=1.17.0",
+    "python-dotenv>=1.2.4",
+    "sounddevice>=0.5.6",
+    "websockets>=17.4",
+]
+
+[project.scripts]
+bumblebee = "bumblebee.main:run"
+
+[build-system]
+requires = ["uv_build>=0.11.21,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
