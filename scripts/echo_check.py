@@ -40,6 +40,7 @@ def raw_path(clip: np.ndarray) -> tuple[float, float]:
 
 def vpio_path(clip: np.ndarray) -> tuple[float, float]:
     eng = AV.AVAudioEngine.alloc().init()
+    mixer = eng.mainMixerNode()  # before voice processing, or start fails with -10875 (C-005)
     inp = eng.inputNode()
     inp.setVoiceProcessingEnabled_error_(True, None)
     inp.setVoiceProcessingAGCEnabled_(False)  # no auto-gain, so levels are comparable to A
@@ -48,7 +49,7 @@ def vpio_path(clip: np.ndarray) -> tuple[float, float]:
     fmt = AV.AVAudioFormat.alloc().initWithCommonFormat_sampleRate_channels_interleaved_(
         AV.AVAudioPCMFormatFloat32, RATE, 1, False
     )
-    eng.connect_to_format_(player, eng.mainMixerNode(), fmt)
+    eng.connect_to_format_(player, mixer, fmt)
     chunks: list[np.ndarray] = []
 
     def tap(buf, _when):

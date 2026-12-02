@@ -41,6 +41,9 @@ class _VoiceEngine:
 
     def __init__(self, out_rate: int):
         self.engine = AV.AVAudioEngine.alloc().init()
+        # Order matters (C-005): the mixer→output link must exist BEFORE voice processing is
+        # enabled, otherwise the output unit fails to initialize (-10875) on engine start.
+        self.mixer = self.engine.mainMixerNode()
         self.input = self.engine.inputNode()
         ok, err = self.input.setVoiceProcessingEnabled_error_(True, None)
         if not ok:
@@ -58,7 +61,7 @@ class _VoiceEngine:
         self.out_format = fmt.initWithCommonFormat_sampleRate_channels_interleaved_(
             AV.AVAudioPCMFormatFloat32, out_rate, 1, False
         )
-        self.engine.connect_to_format_(self.player, self.engine.mainMixerNode(), self.out_format)
+        self.engine.connect_to_format_(self.player, self.mixer, self.out_format)
         self.in_format = self.input.outputFormatForBus_(0)  # 48 kHz, N identical processed chans
         self._running = False
 
@@ -72,6 +75,11 @@ class _VoiceEngine:
         self.player.play()
         self._running = True
         logger.info(f"🎧 VPIO engine running (echo cancellation ON), mic {self.in_format}")
+
+    def self_test(self):
+        """Start and stop once so a broken audio setup fails fast, before the pipeline runs."""
+        self.start()
+        self.stop()
 
     def stop(self):
         if self._running:
@@ -168,6 +176,7 @@ class VPIOTransport(BaseTransport):
         super().__init__()
         self._params = params
         self._engine = _VoiceEngine(out_rate=params.audio_out_sample_rate or 24000)
+        self._engine.self_test()  # raises → caller can fall back to PyAudio
         self._input: VPIOInputTransport | None = None
         self._output: VPIOOutputTransport | None = None
 

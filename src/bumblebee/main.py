@@ -51,11 +51,17 @@ def build_task(cfg: dict) -> PipelineWorker:
         audio_in_sample_rate=a["in_sample_rate"],
         audio_out_sample_rate=a["out_sample_rate"],
     )
+    transport = None
+    guard_on = cfg["echo_guard"]["enabled"]
     if a["transport"] == "vpio":
         from bumblebee.transports.vpio import VPIOTransport
 
-        transport = VPIOTransport(TransportParams(**io))
-    else:
+        try:
+            transport = VPIOTransport(TransportParams(**io))
+        except Exception as err:  # e.g. an audio device VPIO can't drive
+            logger.error(f"VPIO unavailable ({err}); falling back to PyAudio + echo guard")
+            guard_on = True  # no AEC → the text-level guard must protect barge-in
+    if transport is None:
         transport = LocalAudioTransport(LocalAudioTransportParams(**io))
 
     # The three providers: each keeps one websocket/stream open for the whole session.
@@ -84,7 +90,7 @@ def build_task(cfg: dict) -> PipelineWorker:
     speech = BotSpeech()
     e = cfg["echo_guard"]
     start = None
-    if e["enabled"]:
+    if guard_on:
         start = [
             EchoGuardUserTurnStartStrategy(
                 speech,
