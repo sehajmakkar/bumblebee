@@ -1,0 +1,147 @@
+"""Bumblebee v0: mic → Deepgram STT → Gemini → Cartesia TTS → speaker, in Hinglish.
+
+Run: uv run bumblebee   (wired headphones on; Ctrl+C to quit)
+"""
+
+import asyncio
+import json
+import os
+import time
+from pathlib import Path
+
+from loguru import logger
+from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.audio.vad.vad_analyzer import VADParams
+from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
+from pipecat.pipeline.pipeline import Pipeline
+from pipecat.pipeline.runner import PipelineRunner
+from pipecat.pipeline.worker import PipelineParams, PipelineWorker
+from pipecat.processors.aggregators.llm_context import LLMContext
+from pipecat.processors.aggregators.llm_response_universal import (
+    LLMContextAggregatorPair,
+    LLMUserAggregatorParams,
+)
+from pipecat.services.cartesia.tts import CartesiaTTSService
+from pipecat.services.deepgram.stt import DeepgramSTTService
+from pipecat.services.google.llm import GoogleLLMService
+from pipecat.transcriptions.language import Language
+from pipecat.transports.local.audio import LocalAudioTransport, LocalAudioTransportParams
+from pipecat.turns.user_turn_strategies import UserTurnStrategies
+
+from bumblebee.config import ROOT, load_config
+from bumblebee.pipeline.echo_guard import (
+    BotSpeech,
+    BotSpeechTracker,
+    EchoGuardUserTurnStartStrategy,
+)
+
+PERSONA = (Path(__file__).parent / "prompts" / "persona.md").read_text()
+TURNS_LOG = ROOT / "logs" / "turns.jsonl"
+
+
+def build_task(cfg: dict) -> PipelineWorker:
+    a, v = cfg["audio"], cfg["vad"]
+
+    # Transport: PyAudio mic + speaker, opened once and kept open (Day 1: startup costs ~11 ms).
+    transport = LocalAudioTransport(
+        LocalAudioTransportParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            audio_in_sample_rate=a["in_sample_rate"],
+            audio_out_sample_rate=a["out_sample_rate"],
+        )
+    )
+
+    # The three providers: each keeps one websocket/stream open for the whole session.
+    stt = DeepgramSTTService(
+        api_key=os.environ["DEEPGRAM_API_KEY"],
+        settings=DeepgramSTTService.Settings(
+            model=cfg["stt"]["model"], language=cfg["stt"]["language"]
+        ),
+    )
+    llm = GoogleLLMService(
+        api_key=os.environ["GOOGLE_API_KEY"],
+        settings=GoogleLLMService.Settings(model=cfg["llm"]["model"], system_instruction=PERSONA),
+    )
+    tts = CartesiaTTSService(
+        api_key=os.environ["CARTESIA_API_KEY"],
+        settings=CartesiaTTSService.Settings(
+            voice=cfg["tts"]["voice_id"], language=Language(cfg["tts"]["language"])
+        ),
+    )
+
+    # Conversation memory + turn-taking. The user aggregator collects transcripts into a turn.
+    # Silero VAD says "speech started/stopped". Smart Turn v3 (Pipecat's default stop strategy)
+    # then decides whether the turn is actually over.
+    # Turn START uses our echo guard: while the bot talks, only real words can interrupt (C-003).
+    speech = BotSpeech()
+    e = cfg["echo_guard"]
+    start = EchoGuardUserTurnStartStrategy(
+        speech,
+        min_words=e["min_words"],
+        max_echo_overlap=e["max_echo_overlap"],
+        tail_secs=e["tail_secs"],
+    )
+    context = LLMContext()
+    aggregators = LLMContextAggregatorPair(
+        context,
+        user_params=LLMUserAggregatorParams(
+            vad_analyzer=SileroVADAnalyzer(
+                params=VADParams(
+                    confidence=v["confidence"], start_secs=v["start_secs"], stop_secs=v["stop_secs"]
+                )
+            ),
+            user_turn_strategies=UserTurnStrategies(start=[start]),  # stop = Smart Turn v3 default
+        ),
+    )
+
+    pipeline = Pipeline(
+        [
+            transport.input(),  # mic audio frames (20 ms chunks)
+            stt,  # audio → transcription frames (partials + finals)
+            aggregators.user(),  # VAD + turn detection → "user turn done" → context to LLM
+            llm,  # context → streamed text tokens
+            BotSpeechTracker(speech),  # remember what the bot is about to say (for the echo guard)
+            tts,  # text (chunked into sentences) → streamed audio frames
+            transport.output(),  # audio → speaker (and gets flushed on interruption)
+            aggregators.assistant(),  # what the bot actually said → back into context
+        ]
+    )
+
+    latency = UserBotLatencyObserver()
+
+    @latency.event_handler("on_latency_breakdown")
+    async def on_breakdown(_observer, breakdown):
+        print("\n" + "\n".join(breakdown.turn_contribution_lines()))
+        TURNS_LOG.parent.mkdir(exist_ok=True)
+        with TURNS_LOG.open("a") as f:
+            f.write(json.dumps({"ts": time.time(), **breakdown.model_dump(mode="json")}) + "\n")
+
+    return PipelineWorker(
+        pipeline,
+        params=PipelineParams(
+            audio_in_sample_rate=a["in_sample_rate"],
+            audio_out_sample_rate=a["out_sample_rate"],
+            enable_metrics=True,  # services report TTFB → feeds the latency breakdown
+        ),
+        observers=[latency],
+        enable_rtvi=False,  # RTVI is a client/UI protocol; we have no client yet
+        idle_timeout_secs=None,  # don't auto-quit when you go quiet
+    )
+
+
+async def amain() -> None:
+    cfg = load_config()
+    task = build_task(cfg)
+    logger.info("Bumblebee ready. Bolo! (Ctrl+C to quit)")
+    runner = PipelineRunner(handle_sigint=True)
+    await runner.add_workers(task)
+    await runner.run()
+
+
+def run() -> None:
+    asyncio.run(amain())
+
+
+if __name__ == "__main__":
+    run()

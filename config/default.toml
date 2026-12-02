@@ -1,0 +1,29 @@
+# Bumblebee runtime config. Swapping a provider or model = editing this file (D-004).
+
+[audio]
+in_sample_rate = 16000    # what STT wants
+out_sample_rate = 24000   # what TTS returns
+
+[vad]                     # Silero VAD (Lesson 08, Day 3)
+confidence = 0.7
+start_secs = 0.2          # speech must last this long to count as "started"
+stop_secs = 0.2           # silence this long → "stopped" (then Smart Turn decides if the turn is over)
+
+[echo_guard]              # C-003: no AEC yet, so the bot must not interrupt itself
+min_words = 2             # while the bot talks, need at least this many transcribed words to barge in
+max_echo_overlap = 0.6    # …and at most 60% of them may be words the bot is currently saying
+tail_secs = 1.0           # keep filtering this long after the bot stops (late STT echo)
+
+[stt]
+provider = "deepgram"
+model = "nova-3"
+language = "multi"        # code-switching mode: Hindi + English in one stream
+
+[llm]
+provider = "google"
+model = "gemini-3.5-flash-lite"  # 3.6-flash hung (no response); 3.5-flash-lite warm TTFT median 772 ms (Day 1). Too slow → Groq shootout Day 2.
+
+[tts]
+provider = "cartesia"
+voice_id = "4459a9a5-69d6-4680-b970-e13dc51845b6"   # "Siya - Bright Conversationalist" (hi)
+language = "hi"
