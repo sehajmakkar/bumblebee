@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-005 · VPIO engine fails to start: -10875 on the output node (Day 2) ✅ resolved
+- **Symptom:** first live run of the VPIO transport. `AVAudioEngine failed to start: Code=-10875 … PerformCommand(*outputNode, kAUInitialize…)` (= `kAudioUnitErr_FailedInitialization`). No mic, no speaker.
+- **Root cause:** **init order**. Earlier probes only used the input side, so they passed. A 6-variant repro showed every graph fails when voice processing is enabled *before* `mainMixerNode` is first accessed, and succeeds when the mixer (and so its link to the output node) exists first. Enabling VP reconfigures the output unit, and a mixer→output link created afterwards can't initialize against it.
+- **Fix:** touch `engine.mainMixerNode()` before `setVoiceProcessingEnabled`. Added a start/stop **self-test** in the transport: if VPIO can't start, Bumblebee logs it and falls back to PyAudio with the echo guard forced on, instead of running deaf.
+- **Lesson:** when probing a framework, probe the *whole* graph you'll ship, not just the part you're unsure about. Build an automatic fallback for anything that depends on the user's audio hardware.
+
 ### C-004 · AVAudioEngine delivers mic audio in 100 ms blocks (Day 1) [open, accepted for now]
 - **Symptom:** VPIO capture through `installTap` gave 4,800-frame buffers (100 ms at 48 kHz) whether we asked for 10 ms or 20 ms (measured, 15 callbacks in 1.5 s).
 - **Impact:** captured audio arrives up to 100 ms late (~50 ms on average), which adds to endpointing and barge-in latency.
