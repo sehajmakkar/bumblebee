@@ -42,7 +42,10 @@ _WORD = re.compile(r"[\wऀ-ॿ]+")
 _CONSONANTS = dict(
     zip(
         "कखगघङचछजझञटठडढणतथदधनऩपफबभमयरऱलळऴवशषसह",
-        "k kh g gh n ch chh j jh n t th d dh n t th d dh n n p ph b bh m y r r l l l v sh sh s h".split(),
+        (
+            "k kh g gh n ch chh j jh n t th d dh n t th d dh n n "
+            "p ph b bh m y r r l l l v sh sh s h"
+        ).split(),
         strict=True,
     )
 )
@@ -105,7 +108,12 @@ def echo_stats(heard: str, bot_text: str) -> tuple[float, int]:
 
 
 def is_barge_in(
-    heard: str, bot_text: str, *, min_novel: int = 2, strong_novel: int = 3, max_overlap: float = 0.5
+    heard: str,
+    bot_text: str,
+    *,
+    min_novel: int = 2,
+    strong_novel: int = 3,
+    max_overlap: float = 0.5,
 ) -> tuple[bool, float, int]:
     """Real interruption = ≥ min_novel new words that outnumber echo words, or ≥ strong_novel new
     words (user talking over a long echo)."""
