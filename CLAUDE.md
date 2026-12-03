@@ -14,19 +14,15 @@ A Hinglish, voice-first AI agent for macOS. You say its name from anywhere and t
 5. **6 computer-use tasks that work reliably**, each with an eval. Reliable beats many.
 
 ## Architecture
-```
-mic ─► LocalAudioTransport ─► Silero VAD ─► Turn detector (Smart Turn + Hinglish filler rules)
-              │                                  │
-              └──────► Streaming STT ────────────┴─► user turn (final transcript)
-                                                        │
-        context snapshot (P3) ────────────────────────► LLM (fast model; escalate to strong model)
-                                                        │ streaming tokens / tool calls
-                         Agent executor (P4) ◄──────────┤   tiers: native/AppleScript → AX API → CDP → vision
-                         (risk gate → verbal confirm)   ▼
-                                           clause/sentence chunker ─► Streaming TTS ─► speaker
-barge-in:  VAD speech-start while bot speaking ─► cancel LLM + TTS, flush output buffer
-metrics:   observer timestamps every stage ─► logs/turns.jsonl ─► p50/p95 report
-post-ship: Swift menu-bar app (wake word, pill UI, AX, ScreenCaptureKit) ◄─ local websocket ─► Python sidecar
+Full diagrams (pipeline, one-turn sequence, latency split, target system, phase status) live in [docs/architecture.md](docs/architecture.md). **Draw architecture with Mermaid, never ASCII.** Current pipeline:
+
+```mermaid
+flowchart LR
+    mic([mic]) --> vpio["VPIO transport<br/>AEC · 48→16 kHz"] --> stt["Sarvam STT<br/>saaras:v4 codemix"] --> agg["User aggregator"]
+    vpio -.-> vad["Silero VAD → Smart Turn v3"] --> agg
+    agg --> llm["Groq qwen3.8-27b<br/>reasoning off"] --> tts["Sarvam TTS<br/>bulbul:v4-flash"] --> out["VPIO player<br/>flush on barge-in"] --> spk([earphones])
+    out -.->|reference| vpio
+    out --> asst["Assistant aggregator"] --> agg
 ```
 
 ## Stack (status and reasons in `docs/decisions.md`)
@@ -34,11 +30,11 @@ post-ship: Swift menu-bar app (wake word, pill UI, AX, ScreenCaptureKit) ◄─ 
 |---|---|---|
 | Runtime | Python 3.12, `uv` | Decided |
 | Realtime pipeline | Pipecat. Concepts are explained through its internals and our key code | Decided |
-| Transport | Pipecat local audio (PyAudio/portaudio), **wired headphones + Mac mic**, no AEC in v1 | Decided |
+| Transport | **Apple VPIO** (AVAudioEngine voice processing = AEC), our own Pipecat transport. Falls back to PyAudio + echo guard | Decided (D-012) |
 | VAD / turn | Silero VAD + Pipecat Smart Turn (local), plus our Hinglish filler logic | Decided, tune in P2 |
-| STT | Sarvam, Deepgram (streaming), Whisper (local, benchmark only). Swappable via config | Decided |
-| TTS | Sarvam Bulbul, Cartesia. Swappable via config | Decided |
-| LLM (fast) | Free or cheap tier: Groq / Cerebras / Gemini Flash. **Picked by measured TTFT** | Open (P1) |
+| STT | **Sarvam saaras:v4 codemix** (default), Deepgram nova-3 alt, Whisper for the benchmark. Swappable via config | Decided (D-013) |
+| TTS | **Sarvam bulbul:v4-flash, voice aayan_hi_conversational** (default), Cartesia alt | Decided (D-013) |
+| LLM (fast) | **Groq qwen3.8-27b, reasoning off** (220 ms TTFT). Cerebras/Gemini as alternates | Decided (D-005) |
 | LLM (strong) | Gemini (key available) for vision and agent planning | Open (P3/P4) |
 | Context (P3) | Python + pyobjc (NSWorkspace, AXUIElement, Quartz/screencapture) | Decided |
 | Browser (P4) | Playwright `connect_over_cdp` to the user's Chrome | Decided |
@@ -80,6 +76,7 @@ The user wants to **understand everything well enough to explain it in an interv
   Then show **the key code**: the 10–30 lines from the real implementation (or a minimal sketch of it) that carry the idea, annotated. **No standalone labs**, because they cost too much time and context. The user learns by testing the real product, so give them a clear way to try each feature and say what to look for.
 - **No silent code dumps.** Build in small steps and explain the *why* behind each non-obvious decision. Big files get walked through by section, not line by line. Keep the pace up: the explanation should never block shipping for long.
 - **Concept notes:** `docs/concepts/NN-slug.md`, one per concept (from `_template.md`), with the user's own words plus your explanation. Order and status live in `docs/concepts/README.md`.
+- **Analysis records:** every test session's analysis goes into `docs/analysis/` (one file per session + index), with tables from `scripts/latency_report.py --md`. Never analyze a run without recording it.
 - **Decisions and challenges:** log every real choice in `docs/decisions.md`. Log every real problem in `docs/challenges.md` as symptom → root cause → fix → lesson, written to be retold as an interview story.
 
 ## Session routine (one full day each, with 2 X posts)
