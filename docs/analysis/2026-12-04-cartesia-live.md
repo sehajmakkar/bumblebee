@@ -41,7 +41,7 @@ Smart Turn fallback stalls: 1/6 · without stalls: p50 658 ms, p95 1192 ms
 2. **Smart Turn still misreads Hindi questions:** 1/6 stalls, again on a complete question ending in "?". Same pattern as `कहाँ से हो आप?` at 00:20.
 3. **Stray sound → junk turn:** a 1.2 s "या।" cut the bot's reply. The LLM then answered it with `हाँ, मैं त्वरित हो` (meaningless), and you cut in again. Backchannel/noise filter needed (≥ 2 real words or a known backchannel → don't end the bot's turn).
 4. **Cold first LLM call: 694 ms.** Later calls 123–237 ms. Pre-warming Groq at startup should remove it.
-5. **Possibly truncated replies:** two assistant entries in the history end on a comma (`Short में, List flexible,` and `List का use case homogenous data store करने का है,`) although the bot wasn't interrupted. Either the LLM stopped there or the assistant aggregator lost the last words (Cartesia word timestamps). **Unverified.** Next run logs the full LLM text per turn to compare with what was spoken.
+5. **Confirmed: the bot's *memory* of its replies is truncated, not the audio.** Two assistant entries in the LLM history end on a comma (`Short में, List flexible,`, `List का use case homogenous data store करने का है,`), but the user confirmed the bot **spoke the full sentence**. So Pipecat's assistant aggregator (which records only what was spoken, using Cartesia's word timestamps) is losing the last words. Impact: the LLM thinks it said less than it did, which hurts follow-ups like "conceptually क्या फर्क है?". → **C-008**.
 6. **Language quality** (persona v2): odd Hindi (`मैं भी चमका रहा हूँ`, `चलनी,`) and a wrong fact ("list is for homogenous data").
 
 ## Decision

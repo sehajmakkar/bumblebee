@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-008 · With Cartesia, the bot's spoken replies are saved truncated in its own history (Day 3) [open]
+- **Symptom:** after switching TTS to Cartesia, two of the bot's replies appear in the LLM history cut off at a comma (`Short में, List flexible,`), even though the bot wasn't interrupted and the user heard the whole sentence.
+- **Likely cause:** Pipecat's assistant aggregator records only *spoken* text, using the TTS word timestamps so that barge-ins store only what the user actually heard. If Cartesia's last word-timestamp messages arrive after the TTS context closes, the tail of the reply never makes it into the context. Not seen with Sarvam TTS.
+- **Next:** log the full LLM text per turn next to the recorded assistant message to confirm, then check Pipecat's Cartesia timestamp handling (or record full text when a turn ends without interruption).
+- **Lesson:** "store only what was spoken" is the right design for barge-in, but it depends on the TTS's word-timing stream being complete. Validate the bot's *memory*, not just its audio.
+
 ### C-007 · Network drop freezes the whole input chain (Day 2) [open]
 - **Symptom:** mid-session, `VADController: no audio received while speaking`, then Deepgram keepalive failures, Cartesia `nodename nor servname provided` (DNS), and Ctrl+C took ~30 s.
 - **Root cause:** the Wi-Fi/DNS dropped. The STT service sits *before* the VAD in the pipeline, and its websocket send blocked on the dead connection, so mic frames stopped reaching the VAD. One network dependency stalled local audio processing.
