@@ -42,7 +42,7 @@ def make_llm(cfg: dict, system_prompt: str):
             settings=Service.Settings(
                 model=c["model"],
                 system_instruction=system_prompt,
-                extra={"reasoning_effort": c["reasoning_effort"]},
+                extra={k: v for k, v in c.items() if k != "model"},  # reasoning_effort, …
             ),
         )
     if name == "google":

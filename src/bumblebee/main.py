@@ -32,6 +32,7 @@ from bumblebee.pipeline.echo_guard import (
     EchoGuardUserTurnStartStrategy,
 )
 from bumblebee.pipeline.input_recorder import InputRecorder
+from bumblebee.pipeline.think_filter import ThinkFilter
 from bumblebee.providers import make_llm, make_stt, make_tts
 
 PERSONA = (Path(__file__).parent / "prompts" / "persona.md").read_text()
@@ -122,6 +123,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             stt,  # audio → transcription frames (partials + finals)
             aggregators.user(),  # VAD + turn detection → "user turn done" → context to LLM
             llm,  # context → streamed text tokens
+            ThinkFilter(),  # never speak <think>…</think> (C-009)
             BotSpeechTracker(speech),  # remember what the bot is about to say (for the echo guard)
             tts,  # text (chunked into sentences) → streamed audio frames
             transport.output(),  # audio → speaker (and gets flushed on interruption)
