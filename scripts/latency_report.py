@@ -36,9 +36,16 @@ def stage(row: dict, name: str) -> float:
 
 
 def sessions(rows: list[dict]) -> list[list[dict]]:
+    """One list per run: by the logged run id, or (rows before Dec 4 03:10) by time gaps."""
     out: list[list[dict]] = []
     for r in rows:
-        if out and r["ts"] - out[-1][-1]["ts"] < GAP_SECS:
+        prev = out[-1][-1] if out else None
+        same_run = prev is not None and (
+            r["run"] == prev["run"]
+            if "run" in r and "run" in prev
+            else "run" not in r and "run" not in prev and r["ts"] - prev["ts"] < GAP_SECS
+        )
+        if same_run:
             out[-1].append(r)
         else:
             out.append([r])

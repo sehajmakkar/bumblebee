@@ -42,6 +42,7 @@ from bumblebee.providers import make_llm, make_stt, make_tts, warm_up_llm
 
 PERSONA = (Path(__file__).parent / "prompts" / "persona.md").read_text()
 TURNS_LOG = ROOT / "logs" / "turns.jsonl"
+RUN_ID = time.strftime("%Y-%m-%dT%H:%M:%S")  # groups turns.jsonl rows by process run
 
 
 def describe(cfg: dict) -> str:
@@ -158,7 +159,12 @@ def build_task(cfg: dict) -> PipelineWorker:
         print("\n" + "\n".join(breakdown.turn_contribution_lines()))
         TURNS_LOG.parent.mkdir(exist_ok=True)
         with TURNS_LOG.open("a") as f:
-            row = {"ts": time.time(), "providers": providers, **breakdown.model_dump(mode="json")}
+            row = {
+                "ts": time.time(),
+                "run": RUN_ID,
+                "providers": providers,
+                **breakdown.model_dump(mode="json"),
+            }
             f.write(json.dumps(row) + "\n")
 
     worker = PipelineWorker(
