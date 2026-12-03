@@ -76,4 +76,4 @@ Smart Turn fallback stalls: 0/10 · without stalls: p50 639 ms, p95 844 ms
 | Real path (GroqLLMService → ThinkFilter → guard), live context, persona v2 | first 4 calls: **4/4 genuine empty completions** from qwen → fallback spoken 4/4. Next 16 calls: API 429 (daily cap) → fallback spoken 16/16. **0/20 silent turns** |
 | Groq request without `max_completion_tokens` | 429 OTPM, "Requested 2048 > Limit 1000" |
 | Groq, `max_completion_tokens = 256`, 10 requests 3 s apart | 10/10 OK |
-| Persona v2 vs v3 empty rate on the live context | blocked by the daily cap (200k TPD), pending |
+| Persona v2 vs v3, `persona_check` on Cerebras qwen-3.8-27b (D-017), 36 replies each | v2 **34/36**, v3 **34/36**. Live-history gaali case: 3/3 replied for both (Cerebras didn't reproduce Groq's silence). v3 fixed the "कैसियो" misses; its 2 failures were a 3-sentence event-loop answer and a garbled-Hindi reply ("मुझे तें दिन नाथी…") |
