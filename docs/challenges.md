@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-010 · Every LLM call failed: SDK rejected a Groq-only parameter (Day 3) ✅ resolved
+- **Symptom:** first live run after the C-009 fix. The bot never replied: `AsyncCompletions.create() got an unexpected keyword argument 'reasoning_format'` on every turn, and unanswered user turns piled up in the context.
+- **Root cause:** Pipecat's Groq service runs on the OpenAI Python SDK and merges `Settings.extra` straight into `chat.completions.create(**params)`. `reasoning_effort` is an SDK kwarg, but `reasoning_format` is Groq-only, so the SDK raised TypeError **before sending**. The warm-up used `extra_body` and worked, which hid the bug. Tests only *built* the pipeline and never made a call through Pipecat.
+- **Fix:** `openai_extra()` keeps known SDK kwargs at top level and puts everything else in `extra_body`. Regression test: every top-level extra must be a parameter of `AsyncCompletions.create`. Verified with a real streamed call through the service (320 ms first token).
+- **Lesson:** "builds" ≠ "works". When you pass provider-specific options through a generic SDK, use its escape hatch (`extra_body`), and test the exact call path, not a parallel one.
+
 ### C-009 · Reasoning text leaks into speech (`</think>`) (Day 3) [open]
 - **Symptom:** the bot said a draft reply, then the TTS got the literal text `</think>`, then it said the real reply.
 - **Root cause:** Groq qwen3.8 with `reasoning_effort: "none"` still sometimes emits its thinking inline in `content`, closed by `</think>`. Pipecat streams every token to TTS, so the thinking gets spoken.

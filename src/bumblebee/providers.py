@@ -31,6 +31,21 @@ def make_stt(cfg: dict):
     raise ValueError(f"unknown stt provider {name!r}")
 
 
+# Request params the OpenAI SDK accepts as keyword arguments. Anything else (Groq's
+# reasoning_format, …) must go inside extra_body, or the SDK raises TypeError before
+# sending anything (C-010).
+OPENAI_SDK_KWARGS = {"reasoning_effort", "temperature", "top_p", "max_tokens", "seed"}
+
+
+def openai_extra(c: dict) -> dict:
+    """Pipecat Settings.extra for an OpenAI-compatible service, split SDK kwargs vs extra_body."""
+    extra = {k: v for k, v in c.items() if k in OPENAI_SDK_KWARGS}
+    body = {k: v for k, v in c.items() if k != "model" and k not in OPENAI_SDK_KWARGS}
+    if body:
+        extra["extra_body"] = body
+    return extra
+
+
 def make_llm(cfg: dict, system_prompt: str):
     name = cfg["provider"]
     c = cfg[name]
@@ -44,7 +59,7 @@ def make_llm(cfg: dict, system_prompt: str):
             settings=Service.Settings(
                 model=c["model"],
                 system_instruction=system_prompt,
-                extra={k: v for k, v in c.items() if k != "model"},  # reasoning_effort, …
+                extra=openai_extra(c),
             ),
         )
     if name == "google":
@@ -101,7 +116,7 @@ async def warm_up_llm(llm, cfg: dict, system_prompt: str) -> None:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": "hi"},
             ],
-            extra_body={k: v for k, v in c.items() if k != "model"},
+            **openai_extra(c),
         )
         logger.info(f"🔥 LLM warm-up done in {(time.perf_counter() - t0) * 1000:.0f} ms")
     except Exception as e:  # never let a warm-up failure stop the bot
