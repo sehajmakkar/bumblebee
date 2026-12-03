@@ -28,6 +28,19 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-007 · Network drop freezes the whole input chain (Day 2) [open]
+- **Symptom:** mid-session, `VADController: no audio received while speaking`, then Deepgram keepalive failures, Cartesia `nodename nor servname provided` (DNS), and Ctrl+C took ~30 s.
+- **Root cause:** the Wi-Fi/DNS dropped. The STT service sits *before* the VAD in the pipeline, and its websocket send blocked on the dead connection, so mic frames stopped reaching the VAD. One network dependency stalled local audio processing.
+- **Next:** reconnect handling + send timeouts, and maybe fork mic audio to the VAD in parallel to the STT so local turn-taking survives network trouble. Say something like "net nahi chal raha" instead of going silent.
+- **Lesson:** in a streaming pipeline, a blocked network stage back-pressures everything upstream of it. Put timeouts on sends, not just connects.
+
+### C-006 · VPIO path: garbled STT (Persian/Telugu) and 2.7 s turn detection (Day 2) [investigating]
+- **Symptom:** after switching to VPIO, echo was gone (no self-interruption), but Deepgram transcribed Hindi as `'حله و کحل نباید'` / `'మరి మనం పేరు మీ'`, and Smart Turn said `INCOMPLETE` on 3 of 4 turns, so turns ended only on its 3 s fallback (turn detection 2.6–2.8 s). PyAudio runs had correct Hindi and ~10–30 ms turn detection.
+- **Ruled out by measurement:** sample-rate mismatch (tap delivers 48,052–48,065 frames/s vs 48 kHz declared, including after the self-test restart), the resampler (1 kHz tone, 3.000 s in → 3.000 s out, 1000 Hz, level unchanged), and channel choice (all 7 channels identical).
+- **Hypothesis:** VPIO's own processing, mainly **AGC** pumping room noise up in pauses (noise → hallucinated text, and Smart Turn sees "still speaking"). Noise suppression artifacts come second.
+- **Changes:** AGC off by default (`audio.vpio_agc`), and `BUMBLEBEE_DUMP_AUDIO=1` saves exactly what the pipeline hears to `logs/input_<transport>.wav` for an A/B listen. Pending: a live test.
+- **Lesson:** "it builds and starts" isn't "it works". Verify the *signal* at each stage (rate, level, pitch), and keep a way to hear what the model hears.
+
 ### C-005 · VPIO engine fails to start: -10875 on the output node (Day 2) ✅ resolved
 - **Symptom:** first live run of the VPIO transport. `AVAudioEngine failed to start: Code=-10875 … PerformCommand(*outputNode, kAUInitialize…)` (= `kAudioUnitErr_FailedInitialization`). No mic, no speaker.
 - **Root cause:** **init order**. Earlier probes only used the input side, so they passed. A 6-variant repro showed every graph fails when voice processing is enabled *before* `mainMixerNode` is first accessed, and succeeds when the mixer (and so its link to the output node) exists first. Enabling VP reconfigures the output unit, and a mixer→output link created afterwards can't initialize against it.
