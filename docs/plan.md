@@ -46,7 +46,7 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
   - [x] Silero VAD + Smart Turn, interruptions on (with echo cancellation)
   - [ ] Barge-in latency measured (VAD start → output silence), 10/10 test
   - [ ] Quick endpointing fixes: Smart Turn fallback 3 s → ~1.2 s + end turn on final transcript ending in `?`/`।`
-  - [ ] Persona v2 · warm up Groq at startup · fix C-008 (saved reply truncated)
+  - [ ] Persona v2 · warm up Groq at startup · fix C-008 (saved reply truncated) · fix C-009 (`</think>` spoken)
   - [ ] Global hotkey (start/stop/mute). Phase 1 exit check
 
 ## Phase 2 · Voice depth (Days 4–5): the differentiator

@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-009 · Reasoning text leaks into speech (`</think>`) (Day 3) [open]
+- **Symptom:** the bot said a draft reply, then the TTS got the literal text `</think>`, then it said the real reply.
+- **Root cause:** Groq qwen3.8 with `reasoning_effort: "none"` still sometimes emits its thinking inline in `content`, closed by `</think>`. Pipecat streams every token to TTS, so the thinking gets spoken.
+- **Fix (planned):** Groq `reasoning_format: "hidden"` (the provider strips reasoning), plus a small stream filter after the LLM that drops anything inside `<think>…</think>` as a backstop.
+- **Lesson:** "reasoning off" is a request, not a guarantee. A voice pipeline needs an output filter between LLM and TTS, because anything that reaches TTS is said out loud.
+
 ### C-008 · With Cartesia, the bot's spoken replies are saved truncated in its own history (Day 3) [open]
 - **Symptom:** after switching TTS to Cartesia, two of the bot's replies appear in the LLM history cut off at a comma (`Short में, List flexible,`), even though the bot wasn't interrupted and the user heard the whole sentence.
 - **Likely cause:** Pipecat's assistant aggregator records only *spoken* text, using the TTS word timestamps so that barge-ins store only what the user actually heard. If Cartesia's last word-timestamp messages arrive after the TTS context closes, the tail of the reply never makes it into the context. Not seen with Sarvam TTS.
