@@ -18,16 +18,43 @@ max_echo_overlap = 0.5    # …that outnumber the echo words (compared phonetica
 strong_novel_words = 3    # …or ≥ 3 new words regardless (you talking over a long echo)
 tail_secs = 1.0           # keep filtering this long after the bot stops (late STT echo)
 
+# Providers: pick one per stage with `provider`, settings live in [stage.<provider>].
+# Numbers from scripts/latency_compare.py, Day 2 (warm, from this Mac).
+
 [stt]
-provider = "deepgram"
+provider = "sarvam"            # sarvam | deepgram
+
+[stt.sarvam]                   # batch test: correct Hinglish, 585 ms (Deepgram 733 ms)
+model = "saaras:v4"
+language = "hi-IN"
+mode = "codemix"               # Hindi in Devanagari, English words stay English ("error", not "एरर")
+
+[stt.deepgram]
 model = "nova-3"
-language = "multi"        # code-switching mode: Hindi + English in one stream
+language = "multi"             # code-switching mode: Hindi + English in one stream
 
 [llm]
-provider = "google"
-model = "gemini-3.5-flash-lite"  # 3.6-flash hung (no response); 3.5-flash-lite warm TTFT median 772 ms (Day 1). Too slow → Groq shootout Day 2.
+provider = "groq"              # groq | cerebras | google
+
+[llm.groq]                     # first spoken token p50 220 ms
+model = "qwen/qwen3.8-27b"
+reasoning_effort = "none"      # reasoning models think before speaking; for voice, don't
+
+[llm.cerebras]                 # p50 371 ms (thinks ~50–170 chars first); requests/min limited
+model = "gpt-oss-120b"
+reasoning_effort = "low"
+
+[llm.google]                   # p50 4045 ms on Day 2 (free tier), 772 ms on Day 1
+model = "gemini-3.5-flash-lite"
 
 [tts]
-provider = "cartesia"
+provider = "sarvam"            # sarvam | cartesia
+
+[tts.sarvam]                   # first audio byte p50 206 ms
+model = "bulbul:v3"
+voice = "kavya"
+language = "hi-IN"
+
+[tts.cartesia]                 # first audio byte p50 91 ms
 voice_id = "4459a9a5-69d6-4680-b970-e13dc51845b6"   # "Siya - Bright Conversationalist" (hi)
 language = "hi"

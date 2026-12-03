@@ -21,10 +21,6 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMContextAggregatorPair,
     LLMUserAggregatorParams,
 )
-from pipecat.services.cartesia.tts import CartesiaTTSService
-from pipecat.services.deepgram.stt import DeepgramSTTService
-from pipecat.services.google.llm import GoogleLLMService
-from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import TransportParams
 from pipecat.transports.local.audio import LocalAudioTransport, LocalAudioTransportParams
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
@@ -36,6 +32,7 @@ from bumblebee.pipeline.echo_guard import (
     EchoGuardUserTurnStartStrategy,
 )
 from bumblebee.pipeline.input_recorder import InputRecorder
+from bumblebee.providers import make_llm, make_stt, make_tts
 
 PERSONA = (Path(__file__).parent / "prompts" / "persona.md").read_text()
 TURNS_LOG = ROOT / "logs" / "turns.jsonl"
@@ -65,22 +62,13 @@ def build_task(cfg: dict) -> PipelineWorker:
     if transport is None:
         transport = LocalAudioTransport(LocalAudioTransportParams(**io))
 
-    # The three providers: each keeps one websocket/stream open for the whole session.
-    stt = DeepgramSTTService(
-        api_key=os.environ["DEEPGRAM_API_KEY"],
-        settings=DeepgramSTTService.Settings(
-            model=cfg["stt"]["model"], language=cfg["stt"]["language"]
-        ),
-    )
-    llm = GoogleLLMService(
-        api_key=os.environ["GOOGLE_API_KEY"],
-        settings=GoogleLLMService.Settings(model=cfg["llm"]["model"], system_instruction=PERSONA),
-    )
-    tts = CartesiaTTSService(
-        api_key=os.environ["CARTESIA_API_KEY"],
-        settings=CartesiaTTSService.Settings(
-            voice=cfg["tts"]["voice_id"], language=Language(cfg["tts"]["language"])
-        ),
+    # The three providers (picked in config): each keeps one connection open per session.
+    stt = make_stt(cfg["stt"])
+    llm = make_llm(cfg["llm"], PERSONA)
+    tts = make_tts(cfg["tts"])
+    logger.info(
+        f"providers: STT {cfg['stt']['provider']} · LLM {cfg['llm']['provider']} "
+        f"({cfg['llm'][cfg['llm']['provider']]['model']}) · TTS {cfg['tts']['provider']}"
     )
 
     # Conversation memory + turn-taking. The user aggregator collects transcripts into a turn.
