@@ -28,6 +28,7 @@ from pipecat.transports.local.audio import LocalAudioTransport, LocalAudioTransp
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.config import ROOT, load_config
+from bumblebee.hotkey import setup_hotkey
 from bumblebee.pipeline.echo_guard import (
     BotSpeech,
     BotSpeechTracker,
@@ -35,6 +36,7 @@ from bumblebee.pipeline.echo_guard import (
 )
 from bumblebee.pipeline.hinglish_turn import HinglishTurnStopStrategy
 from bumblebee.pipeline.input_recorder import InputRecorder
+from bumblebee.pipeline.mic_gate import MicGate
 from bumblebee.pipeline.think_filter import ThinkFilter
 from bumblebee.providers import make_llm, make_stt, make_tts, warm_up_llm
 
@@ -123,6 +125,10 @@ def build_task(cfg: dict) -> PipelineWorker:
         ),
     )
 
+    # Mic gate = the hotkey's mute switch: muted → no audio reaches VAD/STT at all.
+    h = cfg["hotkey"]
+    gate = MicGate(muted=h["enabled"] and h["start_muted"])
+
     debug = []
     if os.getenv("BUMBLEBEE_DUMP_AUDIO"):  # hear exactly what STT/VAD hear (C-006)
         debug = [InputRecorder(ROOT / "logs" / f"input_{a['transport']}.wav")]
@@ -130,6 +136,7 @@ def build_task(cfg: dict) -> PipelineWorker:
     pipeline = Pipeline(
         [
             transport.input(),  # mic audio frames
+            gate,  # ⌃⌥Space mute/unmute (hotkey.py)
             *debug,
             stt,  # audio → transcription frames (partials + finals)
             aggregators.user(),  # VAD + turn detection → "user turn done" → context to LLM
@@ -165,6 +172,7 @@ def build_task(cfg: dict) -> PipelineWorker:
         enable_rtvi=False,  # RTVI is a client/UI protocol; we have no client yet
         idle_timeout_secs=None,  # don't auto-quit when you go quiet
     )
+    worker.gate = gate
     worker.warm_up = lambda: warm_up_llm(llm, cfg["llm"], PERSONA)  # run at startup
     return worker
 
@@ -174,10 +182,13 @@ async def amain() -> None:
     task = build_task(cfg)
     logger.info("Bumblebee ready. Bolo! (Ctrl+C to quit)")
     warm = asyncio.create_task(task.warm_up())  # overlaps with pipeline start-up
+    hotkey = await setup_hotkey(task.gate, cfg["hotkey"])
     runner = PipelineRunner(handle_sigint=True)
     await runner.add_workers(task)
     await runner.run()
     warm.cancel()
+    if hotkey:
+        hotkey.stop()
 
 
 def run() -> None:

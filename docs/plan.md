@@ -48,7 +48,8 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
   - [x] Endpointing fix: Smart Turn fallback 3 s → 1.5 s + end turn on a final transcript ending in `?`/`।`/`.` (not a filler) after 0.25 s (D-015)
   - [x] Persona v2 (done in Day 2 catch-up)
   - [x] Warm up Groq at startup (first-call TTFT 253 → 155 ms) · [x] fix C-009 (`</think>` spoken) · [ ] fix C-008 (saved reply truncated)
-  - [ ] Global hotkey (start/stop/mute). Phase 1 exit check
+  - [x] Global hotkey ⌃⌥Space: mic mute/unmute (no audio to STT while muted), interrupts the bot on mute, chime, starts muted, falls back to always-on without Input Monitoring
+  - [ ] Phase 1 exit check
 
 ## Phase 2 · Voice depth (Days 4–5): the differentiator
 **Done when:** 100 Hinglish commands × 3 STT benchmarked (WER, CER, code-switch errors, latency). Filler false-cutoff ≤ 5% on the eval set. Backchannels ("haan", "hmm") don't interrupt. Barge-in p50 ≤ 200 ms. **V2V p50 < 1.0 s, p95 < 1.5 s.**

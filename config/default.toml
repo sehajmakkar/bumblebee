@@ -6,6 +6,12 @@ vpio_agc = false          # VPIO auto gain: off = natural levels for STT/turn mo
 in_sample_rate = 16000    # what STT wants
 out_sample_rate = 24000   # what TTS returns
 
+[hotkey]                  # global mic toggle (needs Input Monitoring for your terminal app)
+enabled = true
+toggle = "<ctrl>+<alt>+<space>"   # ⌃⌥Space. pynput syntax: <cmd>, <shift>, <alt>, <ctrl>, letters
+start_muted = true        # like a real assistant: press the hotkey to talk (falls back to ON without permission)
+chime = true              # Pop on unmute, Tink on mute
+
 [vad]                     # Silero VAD (Lesson 08, Day 3)
 confidence = 0.7
 start_secs = 0.2          # speech must last this long to count as "started"
