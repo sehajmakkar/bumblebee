@@ -12,7 +12,7 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 | D-005 | 2026-12-02 | Fast LLM chosen by measured TTFT → Groq qwen3.8-27b, reasoning off | Decided (Day 2) |
 | D-006 | 2026-12-02 | Voice-depth phase moved before context/actions | Decided (folded into D-010) |
 | D-007 | 2026-12-02 | Phase 3 context in Python (pyobjc) first, Swift later | Decided |
-| D-008 | 2026-12-02 | Hinglish reply script (Roman vs Devanagari vs mixed) for TTS | Open |
+| D-008 | 2026-12-02 | Hinglish reply script for TTS → **mixed** (Hindi Devanagari, English Latin) | Decided (Dec 4) |
 | D-009 | 2026-12-02 | User voice recordings stay out of the public repo | Decided |
 | D-010 | 2026-12-02 | 9-day sprint: ship v1 Dec 10, scope cut | Decided |
 | D-011 | 2026-12-02 | No standalone labs: concept + key code, learn by testing the product | Decided |
@@ -108,3 +108,6 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 - **Measured "first audible sound"** (first byte + leading silence), not just first byte: Cartesia Dev **249 ms** p50 (max 297) vs Sarvam v4-flash Aayan **351 ms** (max 560). See `docs/analysis/2026-12-04-tts-first-audible.md`.
 - **Live (Dec 4 00:36):** TTS stage p50 81 ms vs 221 ms with Sarvam. Session p50 **661 ms** logged, ≈ 0.85 s as heard.
 - **Trade-off / open:** Sarvam is Indian-native, while Cartesia's Hindi pronunciation is judged by ear. With Cartesia, the bot's spoken reply is saved truncated in its own history (C-008). Sarvam stays one line away in config. D-013's TTS part is superseded; Sarvam remains the STT.
+
+### D-008 update · Mixed script, decided by a TTS → STT round trip (Dec 4)
+Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for all three. Mixed is best or tied and fastest (259 ms first audible on Cartesia). The "मक" bug was the LLM's spelling, so persona v2 bans Devanagari spellings of English words. Details: `docs/analysis/2026-12-04-tts-script-check.md`.
