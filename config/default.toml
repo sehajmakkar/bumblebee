@@ -50,9 +50,9 @@ model = "gemini-3.5-flash-lite"
 [tts]
 provider = "sarvam"            # sarvam | cartesia
 
-[tts.sarvam]                   # first audio byte p50 206 ms
-model = "bulbul:v3"
-voice = "kavya"
+[tts.sarvam]                   # v4-flash: ₹2.00 vs v3 ₹3.00 per 1k chars; ~same TTFB (229 vs 206 ms)
+model = "bulbul:v4-flash"
+voice = "rahul_hi_conversational"   # male. Others: aayan/amit/ashutosh/kabir/manan/sumit/kavya(f) + _hi_conversational
 language = "hi-IN"
 
 [tts.cartesia]                 # first audio byte p50 91 ms
