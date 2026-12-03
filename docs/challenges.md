@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-011 · Bot goes silent for several turns after a vulgar message (Day 3) [open, root cause found]
+- **Symptom:** Dec 4 03:04 live run. After one vulgar line, 4 turns in a row got no reply. The Groq call succeeded (TTFB 100–190 ms) but no text came out, so nothing was spoken. The user's repeats ("Hello.", "चुप क्यों हो गया?") stacked up as consecutive user turns.
+- **Root cause:** replaying the exact context against Groq gives `finish_reason=stop` after **1–3 tokens**, with raw and with hidden `reasoning_format` alike, so nothing was hidden. qwen3.8-27b "refuses" by ending its turn at once. Controlled test, 6 calls each: logged history + "गाली दे सकता है?" → **4/6 empty**. A neutral question on the same history → 0/6. Cleaned history (vulgar line removed, cut replies whole, user turns merged) → 0/6 ("नहीं, मैं गाली नहीं देता।"). Reasoning on → **6/6 empty**. No assistant message gets saved, so the context gets messier and the silence cascades.
+- **Fix (proposed):** never end a turn silent. An empty-reply guard after the LLM speaks a short fallback and saves it to history, which also breaks the cascade. Plus a persona line for swear/abuse requests and a `persona_check` case.
+- **Lesson:** in voice, *no answer* is the worst answer, because the user can't tell a refusal from a crash. Guard the output contract ("every turn speaks") in code, don't trust the model to keep it. And replay the exact production context to reproduce LLM bugs: the same question was fine on a clean history.
+
 ### C-010 · Every LLM call failed: SDK rejected a Groq-only parameter (Day 3) ✅ resolved
 - **Symptom:** first live run after the C-009 fix. The bot never replied: `AsyncCompletions.create() got an unexpected keyword argument 'reasoning_format'` on every turn, and unanswered user turns piled up in the context.
 - **Root cause:** Pipecat's Groq service runs on the OpenAI Python SDK and merges `Settings.extra` straight into `chat.completions.create(**params)`. `reasoning_effort` is an SDK kwarg, but `reasoning_format` is Groq-only, so the SDK raised TypeError **before sending**. The warm-up used `extra_body` and worked, which hid the bug. Tests only *built* the pipeline and never made a call through Pipecat.
@@ -44,6 +50,7 @@ Newest first. Mark resolved entries with ✅.
 - **Symptom:** after switching TTS to Cartesia, two of the bot's replies appear in the LLM history cut off at a comma (`Short में, List flexible,`), even though the bot wasn't interrupted and the user heard the whole sentence.
 - **Likely cause:** Pipecat's assistant aggregator records only *spoken* text, using the TTS word timestamps so that barge-ins store only what the user actually heard. If Cartesia's last word-timestamp messages arrive after the TTS context closes, the tail of the reply never makes it into the context. Not seen with Sarvam TTS.
 - **Next:** log the full LLM text per turn next to the recorded assistant message to confirm, then check Pipecat's Cartesia timestamp handling (or record full text when a turn ends without interruption).
+- **Update (03:04 run):** not reproduced in two runs. 8/8 uninterrupted replies were saved whole, and interrupted ones were cut at what was heard (correct).
 - **Lesson:** "store only what was spoken" is the right design for barge-in, but it depends on the TTS's word-timing stream being complete. Validate the bot's *memory*, not just its audio.
 
 ### C-007 · Network drop freezes the whole input chain (Day 2) [open]
