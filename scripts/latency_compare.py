@@ -15,9 +15,11 @@ import os
 import statistics
 import sys
 import time
+import wave
 from pathlib import Path
 
 import httpx
+import numpy as np
 import websockets
 from dotenv import load_dotenv
 
@@ -131,25 +133,40 @@ def bench_llm():
 
 # ------------------------------------------------------------------ TTS
 
+TTS_LINES = [  # realistic Bumblebee replies: mixed script, short
+    "हाँ भाई, यह error इसलिए आ रहा है क्योंकि numpy install नहीं है।",
+    "Bilkul, abhi main PDF merge nahi kar sakta, par jaldi aa raha hai.",
+    "List mutable होती है, tuple immutable होता है। Clear है?",
+    "ठीक है, बाद में बात करते हैं, bye!",
+]
+AUDIBLE = 500  # |sample| above this (≈ −36 dBFS) counts as sound, not silence
 
-def _cartesia_ttfb(http) -> float:
+
+def _lead_ms(pcm: bytes) -> float:
+    """Leading silence: start of the audio until the first audible sample (24 kHz int16)."""
+    x = np.abs(np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype=np.int16))
+    loud = np.flatnonzero(x > AUDIBLE)
+    return (loud[0] if len(loud) else len(x)) / 24.0
+
+
+def _cartesia(http, voice_id: str, text: str) -> tuple[float, bytes]:
     body = {
         "model_id": "sonic-3.6",
-        "transcript": SENTENCE,
-        "voice": {"mode": "id", "id": "4459a9a5-69d6-4680-b970-e13dc51845b6"},
+        "transcript": text,
+        "voice": {"mode": "id", "id": voice_id},
         "language": "hi",
         "output_format": {"container": "raw", "encoding": "pcm_s16le", "sample_rate": 24000},
     }
     hdr = {"X-API-Key": os.environ["CARTESIA_API_KEY"], "Cartesia-Version": "2025-04-16"}
-    t0 = time.perf_counter()
+    t0, first, pcm = time.perf_counter(), None, b""
     with http.stream("POST", "https://api.cartesia.ai/tts/bytes", json=body, headers=hdr) as r:
-        first = None
-        for _ in r.iter_bytes():  # read to the end so the connection can be reused
+        for chunk in r.iter_bytes():
             first = first if first is not None else ms(t0)
-    return first
+            pcm += chunk
+    return first, pcm
 
 
-async def _sarvam_ttfbs(model: str, speaker: str, n: int) -> list[float]:
+async def _sarvam(model: str, speaker: str, texts: list[str]) -> list[tuple[float, bytes]]:
     url = f"wss://api.sarvam.ai/text-to-speech/ws?model={model}&send_completion_event=true"
     hdr = {"api-subscription-key": os.environ["SARVAM_API_KEY"]}
     cfg = {
@@ -162,40 +179,65 @@ async def _sarvam_ttfbs(model: str, speaker: str, n: int) -> list[float]:
     out = []
     async with websockets.connect(url, additional_headers=hdr) as ws:
         await ws.send(json.dumps({"type": "config", "data": cfg}))
-        for _ in range(n):
-            t0, first = time.perf_counter(), None
-            await ws.send(json.dumps({"type": "text", "data": {"text": SENTENCE}}))
+        for text in texts:
+            t0, first, pcm = time.perf_counter(), None, b""
+            await ws.send(json.dumps({"type": "text", "data": {"text": text}}))
             await ws.send(json.dumps({"type": "flush"}))
             while True:
                 m = json.loads(await asyncio.wait_for(ws.recv(), 15))
-                if m.get("type") == "audio" and first is None:
-                    first = ms(t0)
-                    base64.b64decode(m["data"]["audio"])
+                if m.get("type") == "audio":
+                    first = first if first is not None else ms(t0)
+                    chunk = base64.b64decode(m["data"]["audio"])
+                    pcm += chunk[44:] if chunk[:4] == b"RIFF" else chunk  # drop WAV headers
                 elif m.get("type") == "error":
                     raise RuntimeError(m["data"])
                 elif m.get("type") == "event" and m.get("data", {}).get("event_type") == "final":
                     break
-            out.append(first)
+            out.append((first, pcm))
     return out
 
 
+def _save(name: str, pcm: bytes):
+    d = Path("logs/voices")
+    d.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(d / f"{name}.wav"), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(24000)
+        f.writeframes(pcm)
+
+
 def bench_tts():
-    print("\n=== TTS: time to first audio byte (warm, same Hinglish sentence ×4) ===")
+    print("\n=== TTS: first byte + leading silence = first AUDIBLE sound (warm, 4 replies ×2) ===")
+    texts = ["warmup"] + TTS_LINES * 2
+    results: dict[str, list[tuple[float, bytes]]] = {}
     with httpx.Client(timeout=20) as http:
-        c = [_cartesia_ttfb(http) for _ in range(5)][1:]
-    print(
-        f"  cartesia sonic-3.6 (Siya)          p50 {statistics.median(c):5.0f} ms"
-        f"  {[round(x) for x in c]}"
-    )
-    for model, speaker in [("bulbul:v3", "kavya"), ("bulbul:v4-flash", "kavya_hi_conversational")]:
+        for label, vid in [
+            ("cartesia sonic-3.6 · Dev (m)", "910fb75e-1d20-4840-ac63-ac6b26a71bdc"),
+            ("cartesia sonic-3.6 · Siya (f)", "4459a9a5-69d6-4680-b970-e13dc51845b6"),
+        ]:
+            results[label] = [_cartesia(http, vid, t) for t in texts][1:]
+    for label, model, spk in [
+        ("sarvam v4-flash · Aayan (m)", "bulbul:v4-flash", "aayan_hi_conversational"),
+        ("sarvam v3 · Kavya (f)", "bulbul:v3", "kavya"),
+    ]:
         try:
-            s = asyncio.run(_sarvam_ttfbs(model, speaker, 5))[1:]
-            print(
-                f"  sarvam {model:16} ({speaker[:5]})  p50 {statistics.median(s):5.0f} ms"
-                f"  {[round(x) for x in s]}"
-            )
+            results[label] = asyncio.run(_sarvam(model, spk, texts))[1:]
         except Exception as e:
-            print(f"  sarvam {model:16} ERROR {e}")
+            print(f"  {label:30} ERROR {e}")
+    print(
+        f"  {'voice':30} {'first byte':>11} {'lead silence':>13} {'FIRST AUDIBLE':>14}   (p50 ms)"
+    )
+    for label, rs in results.items():
+        fb = [r[0] for r in rs]
+        lead = [_lead_ms(r[1]) for r in rs]
+        aud = [f + s for f, s in zip(fb, lead, strict=True)]
+        med = statistics.median
+        print(
+            f"  {label:30} {med(fb):11.0f} {med(lead):13.0f} {med(aud):14.0f}"
+            f"   (audible max {max(aud):.0f})"
+        )
+        _save(label.split(" · ")[1].split(" ")[0].lower() + "_" + label.split()[0], rs[0][1])
 
 
 # ------------------------------------------------------------------ STT
