@@ -66,4 +66,14 @@ Smart Turn fallback stalls: 0/10 · without stalls: p50 639 ms, p95 844 ms
 
 ## Changes because of this run
 - `turns.jsonl` rows carry a `run` id; `latency_report.py` groups by it (gap-based only for old rows).
-- C-011 logged. Fix proposed (not yet built): never end a turn silent (an empty-reply guard that speaks a short fallback and saves it to history), a persona line for swear and abuse requests, and a `persona_check` case for it.
+- C-011 fixed (D-016): `EmptyReplyGuard` speaks `llm.empty_reply_fallback` whenever a response has no speakable text (unless barged in). Persona v3: "always say something", swear requests, "क्या?" = repeat, never "garbled". `persona_check` replays this run's context.
+- Verifying the fix found **C-012**: Groq's free tier now rejects any request without an output cap (1,000 output tok/min vs a 2,048 default reservation), so `max_completion_tokens = 256` was added (10/10 capped requests OK). The daily cap (200k tokens) was then used up by tonight's replays, so the persona-only before/after is still pending.
+
+## Fix verification (offline, 03:20–03:35)
+| Check | Result |
+|---|---|
+| Unit: guard on normal / empty / whitespace / barged-in replies | 4/4 pass (46 tests total) |
+| Real path (GroqLLMService → ThinkFilter → guard), live context, persona v2 | first 4 calls: **4/4 genuine empty completions** from qwen → fallback spoken 4/4. Next 16 calls: API 429 (daily cap) → fallback spoken 16/16. **0/20 silent turns** |
+| Groq request without `max_completion_tokens` | 429 OTPM, "Requested 2048 > Limit 1000" |
+| Groq, `max_completion_tokens = 256`, 10 requests 3 s apart | 10/10 OK |
+| Persona v2 vs v3 empty rate on the live context | blocked by the daily cap (200k TPD), pending |
