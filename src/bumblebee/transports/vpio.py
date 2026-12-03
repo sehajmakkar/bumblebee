@@ -39,7 +39,7 @@ LEAD_SECS = 0.06  # how far ahead of the speaker we schedule audio (smaller = fa
 class _VoiceEngine:
     """One AVAudioEngine shared by input and output, which is what makes AEC possible."""
 
-    def __init__(self, out_rate: int):
+    def __init__(self, out_rate: int, agc: bool = False):
         self.engine = AV.AVAudioEngine.alloc().init()
         # Order matters (C-005): the mixer→output link must exist BEFORE voice processing is
         # enabled, otherwise the output unit fails to initialize (-10875) on engine start.
@@ -48,6 +48,9 @@ class _VoiceEngine:
         ok, err = self.input.setVoiceProcessingEnabled_error_(True, None)
         if not ok:
             raise RuntimeError(f"Voice processing unavailable: {err}")
+        # AGC keeps boosting quiet audio, which pumps room noise up in the pauses between words.
+        # STT and turn models are trained on natural levels, so it's off unless asked for (C-006).
+        self.input.setVoiceProcessingAGCEnabled_(agc)
         try:  # VPIO ducks other apps' audio (music) hard by default, so keep that minimal
             self.input.setVoiceProcessingOtherAudioDuckingConfiguration_(
                 (False, AV.AVAudioVoiceProcessingOtherAudioDuckingLevelMin)
@@ -74,7 +77,10 @@ class _VoiceEngine:
             raise RuntimeError(f"AVAudioEngine failed to start: {err}")
         self.player.play()
         self._running = True
-        logger.info(f"🎧 VPIO engine running (echo cancellation ON), mic {self.in_format}")
+        logger.info(
+            f"🎧 VPIO engine running (echo cancellation ON, AGC "
+            f"{'ON' if self.input.isVoiceProcessingAGCEnabled() else 'OFF'}), mic {self.in_format}"
+        )
 
     def self_test(self):
         """Start and stop once so a broken audio setup fails fast, before the pipeline runs."""
@@ -172,10 +178,10 @@ class VPIOOutputTransport(BaseOutputTransport):
 class VPIOTransport(BaseTransport):
     """Drop-in replacement for LocalAudioTransport with echo cancellation."""
 
-    def __init__(self, params: TransportParams):
+    def __init__(self, params: TransportParams, agc: bool = False):
         super().__init__()
         self._params = params
-        self._engine = _VoiceEngine(out_rate=params.audio_out_sample_rate or 24000)
+        self._engine = _VoiceEngine(out_rate=params.audio_out_sample_rate or 24000, agc=agc)
         self._engine.self_test()  # raises → caller can fall back to PyAudio
         self._input: VPIOInputTransport | None = None
         self._output: VPIOOutputTransport | None = None

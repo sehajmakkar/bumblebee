@@ -35,6 +35,7 @@ from bumblebee.pipeline.echo_guard import (
     BotSpeechTracker,
     EchoGuardUserTurnStartStrategy,
 )
+from bumblebee.pipeline.input_recorder import InputRecorder
 
 PERSONA = (Path(__file__).parent / "prompts" / "persona.md").read_text()
 TURNS_LOG = ROOT / "logs" / "turns.jsonl"
@@ -57,7 +58,7 @@ def build_task(cfg: dict) -> PipelineWorker:
         from bumblebee.transports.vpio import VPIOTransport
 
         try:
-            transport = VPIOTransport(TransportParams(**io))
+            transport = VPIOTransport(TransportParams(**io), agc=a["vpio_agc"])
         except Exception as err:  # e.g. an audio device VPIO can't drive
             logger.error(f"VPIO unavailable ({err}); falling back to PyAudio + echo guard")
             guard_on = True  # no AEC → the text-level guard must protect barge-in
@@ -113,9 +114,14 @@ def build_task(cfg: dict) -> PipelineWorker:
         ),
     )
 
+    debug = []
+    if os.getenv("BUMBLEBEE_DUMP_AUDIO"):  # hear exactly what STT/VAD hear (C-006)
+        debug = [InputRecorder(ROOT / "logs" / f"input_{a['transport']}.wav")]
+
     pipeline = Pipeline(
         [
-            transport.input(),  # mic audio frames (20 ms chunks)
+            transport.input(),  # mic audio frames
+            *debug,
             stt,  # audio → transcription frames (partials + finals)
             aggregators.user(),  # VAD + turn detection → "user turn done" → context to LLM
             llm,  # context → streamed text tokens

@@ -2,6 +2,7 @@
 
 [audio]
 transport = "vpio"        # "vpio" = Apple voice processing with echo cancellation | "pyaudio" = raw, no AEC
+vpio_agc = false          # VPIO auto gain: off = natural levels for STT/turn models (C-006)
 in_sample_rate = 16000    # what STT wants
 out_sample_rate = 24000   # what TTS returns
 
