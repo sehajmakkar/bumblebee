@@ -3,6 +3,17 @@
 **Ship date: Wed Dec 10.** Full-day sessions, with **2 X posts every day** (midday `/post`, evening `/wrap`).
 Rule: each day ends with something you can **demo or measure**. When a day slips, cut a stretch item first and never cut measurement. Scope cuts are listed in D-010.
 
+## Status at Day 3 (Thu Dec 4)
+| Day | Build tasks | Routine (devlog · concept notes · 2 posts) | Notes |
+|---|---|---|---|
+| 1 · Dec 2 | ✅ 4/4 | 🟡 devlog partial · ❌ notes · ❌ posts | voice loop landed a day early |
+| 2 · Dec 3 | 🟡 2/3 (Roman vs Devanagari check + persona v2 open) | ❌ devlog · ❌ notes · ❌ posts | most of the day went to unplanned AEC (VPIO) |
+| 3 · Dec 4 | 🟡 1.5/3 (report ✅, VAD/turn ✅, barge-in timing ❌, hotkey ❌) | ❌ | Cartesia switch: **p50 0.66 s logged / ≈ 0.85 s heard** |
+
+**Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture.
+**Debt to clear:** Day 1–3 devlogs + 6 X posts (`/wrap`), concept notes 01–09, D-008 (Roman vs Devanagari), persona v2.
+**New issues from live runs (C-008, analysis records):** Smart Turn stalls on Hindi questions (10–30% of turns), stray sounds and backchannels starting junk turns, cold first LLM call (~0.7 s), the bot's saved reply truncated with Cartesia.
+
 | Day | Date | Theme | Midday post hook | Evening post hook |
 |---|---|---|---|---|
 | 1 | Tue Dec 2 | Audio basics + first voice loop | measured mic→speaker latency | first spoken Hinglish conversation |
@@ -20,18 +31,22 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 ## Phase 1 · Voice loop (Days 1–3)
 **Done when:** hotkey → Hinglish talk → Hinglish reply, streaming end to end. Every turn is logged with its stage breakdown. p50 V2V ≤ 1.2 s over ≥ 20 turns. Barge-in works 10/10.
 
-- [ ] **Day 1 · Dec 2**: *Concepts:* audio basics, asyncio, websockets + streaming STT (partial/final)
-  - [ ] Scaffold: `uv` project, Python 3.12, portaudio, deps, `scripts/check_keys.py` (pass/fail only)
+- [x] **Day 1 · Dec 2**: *Concepts:* audio basics, asyncio, websockets + streaming STT (partial/final)
+  - [x] Scaffold: `uv` project, Python 3.12, portaudio, deps, `scripts/check_keys.py` (pass/fail only)
   - [x] Audio labs (`labs/01_*`): PCM byte math, mic startup cost, measured round trip (18 ms low / 72 ms high buffers)
-  - [ ] Lessons: asyncio, websockets + streaming STT (concept + key code, no labs, D-011)
-  - [ ] Lessons: LLM streaming, TTS, Pipecat frames → **first Pipecat voice loop** (Deepgram → Gemini Flash → Cartesia), talking Hinglish
+  - [x] Lessons: asyncio, websockets + streaming STT (concept + key code, no labs, D-011)
+  - [x] Lessons: LLM streaming, TTS, Pipecat frames → **first Pipecat voice loop** (Deepgram → Gemini Flash → Cartesia), talking Hinglish
 - [ ] **Day 2 · Dec 3**: *Concepts:* config-driven provider swaps, Hinglish prompt design
-  - [ ] TTFT shootout: Groq vs Cerebras vs Gemini Flash, 10 prompts each, p50/p95, then decide D-005
-  - [ ] Sarvam STT + Bulbul TTS wired in, swappable via `config/default.toml`. TTS TTFB Sarvam vs Cartesia + Roman vs Devanagari check (D-008)
-  - [ ] Hinglish persona prompt v2 from real conversations
+  - [x] TTFT shootout: Groq vs Cerebras vs Gemini Flash → **Groq qwen3.8-27b, 220 ms** (D-005)
+  - [x] Sarvam STT + Bulbul TTS wired in, swappable via config. TTS shootout on first audible sound → **Cartesia Dev default** (D-014)
+  - [ ] Roman vs Devanagari check for TTS input (D-008) ← carried to Day 5
+  - [ ] Hinglish persona prompt v2 from real conversations ← carried to Day 3 (identity leak, Devanagari English words, long replies)
 - [ ] **Day 3 · Dec 4**: *Concepts:* measuring latency honestly (p50/p95), VAD + turn detection, barge-in + cancellation
-  - [ ] Metrics observer → `logs/turns.jsonl`, plus `bumblebee-report` (p50/p95 per stage and V2V)
-  - [ ] Silero VAD + Smart Turn, interruptions on, barge-in latency measured
+  - [x] Metrics observer → `logs/turns.jsonl` (+ providers per turn), `scripts/latency_report.py` (p50/p95 per stage, per session)
+  - [x] Silero VAD + Smart Turn, interruptions on (with echo cancellation)
+  - [ ] Barge-in latency measured (VAD start → output silence), 10/10 test
+  - [ ] Quick endpointing fixes: Smart Turn fallback 3 s → ~1.2 s + end turn on final transcript ending in `?`/`।`
+  - [ ] Persona v2 · warm up Groq at startup · fix C-008 (saved reply truncated)
   - [ ] Global hotkey (start/stop/mute). Phase 1 exit check
 
 ## Phase 2 · Voice depth (Days 4–5): the differentiator

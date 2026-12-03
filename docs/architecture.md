@@ -23,7 +23,7 @@ flowchart LR
     subgraph cloud["Cloud APIs (kept-open connections)"]
         stt["Sarvam STT<br/>saaras:v4 · codemix<br/>WebSocket · ~135 ms"]
         llm["Groq LLM<br/>qwen3.8-27b · reasoning off<br/>HTTPS stream · ~150 ms TTFT"]
-        tts["Sarvam TTS<br/>bulbul:v4-flash · aayan<br/>WebSocket · ~220 ms TTFB"]
+        tts["Cartesia TTS<br/>sonic-3.6 · Dev (male)<br/>WebSocket · ~80 ms TTFB"]
     end
     mic --> aec --> stt --> agg
     aec -.->|audio| vad --> agg
@@ -34,7 +34,7 @@ flowchart LR
     obs -.-|timestamps every stage| agg
 ```
 
-**Swap points (config only):** STT `sarvam | deepgram` · LLM `groq | cerebras | google` · TTS `sarvam | cartesia` · transport `vpio | pyaudio` (falls back to PyAudio + echo guard if VPIO can't start).
+**Swap points (config only):** STT `sarvam | deepgram` · LLM `groq | cerebras | google` · TTS `cartesia | sarvam` · transport `vpio | pyaudio` (falls back to PyAudio + echo guard if VPIO can't start).
 
 ## 2. One turn, including barge-in (built)
 
@@ -46,7 +46,7 @@ sequenceDiagram
     participant V as VAD + Smart Turn
     participant S as Sarvam STT
     participant L as Groq LLM
-    participant T as Sarvam TTS
+    participant T as Cartesia TTS
     participant P as Speaker
 
     U->>A: "yaar PDF merge karoge?"
@@ -56,28 +56,28 @@ sequenceDiagram
     V->>S: flush → final transcript (~135 ms)
     S->>L: user turn + history
     L-->>T: first sentence (~150 ms TTFT)
-    T-->>P: first audio byte (~220 ms)<br/>+ ~125 ms leading silence (hidden today)
+    T-->>P: first audio byte (~80 ms)<br/>+ ~140 ms leading silence (hidden today)
     P-->>U: reply plays
-    Note over U,P: p50 ≈ 0.87 s logged · ≈ 1.04 s as heard (no stalls)
+    Note over U,P: p50 ≈ 0.66 s logged · ≈ 0.85 s as heard (no stalls, Dec 4 00:36)
     U->>A: "ruko ruko" (barge-in)
     A->>V: speech start (echo already removed)
     V->>L: InterruptionFrame → cancel stream
-    V->>T: cancel (Sarvam reconnects ~200 ms)
+    V->>T: cancel TTS context
     V->>P: player.stop() → silence now
 ```
 
-## 3. Where the time goes (Dec 4 00:20, p50, ms)
+## 3. Where the time goes (Dec 4 00:36 Cartesia run, p50, ms)
 
 ```mermaid
 pie showData
-    title One turn without stalls (p50 ≈ 865 ms logged + ~125 ms silence)
+    title One turn without stalls (p50 ≈ 658 ms logged + ~140 ms silence)
     "VAD silence wait" : 200
-    "STT final (Sarvam)" : 134
-    "Turn detection" : 3
-    "LLM TTFT (Groq)" : 178
-    "First sentence" : 40
-    "TTS first byte (Sarvam)" : 221
-    "TTS leading silence (hidden)" : 125
+    "STT final (Sarvam)" : 185
+    "Turn detection" : 4
+    "LLM TTFT (Groq)" : 142
+    "First sentence" : 36
+    "TTS first byte (Cartesia)" : 81
+    "TTS leading silence (hidden)" : 140
 ```
 
 ## 4. Target architecture (P3–Ship)

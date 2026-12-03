@@ -17,6 +17,7 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 | D-010 | 2026-12-02 | 9-day sprint: ship v1 Dec 10, scope cut | Decided |
 | D-011 | 2026-12-02 | No standalone labs: concept + key code, learn by testing the product | Decided |
 | D-013 | 2026-12-03 | Sarvam for STT (saaras:v4 codemix) and TTS (bulbul:v3), Deepgram/Cartesia as alternates | Decided |
+| D-014 | 2026-12-04 | TTS default → Cartesia sonic-3.6 Dev (first audible 249 vs 351 ms) | Decided |
 | D-012 | 2026-12-02 | Echo: Apple VPIO AEC transport; text-level guard as optional backstop | Decided |
 
 ---
@@ -102,3 +103,8 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 - **STT:** `saaras:v4`, `hi-IN`, **`codemix` mode**. On the Day 1 WAV it gave `हाँ तो मतलब क्या error है ये?` (correct) in 585 ms batch vs Deepgram 733 ms. `transcribe` mode writes English words in Devanagari (`एरर`), which is worse for the LLM.
 - **TTS:** `bulbul:v3`, voice `kavya`. First audio byte p50 **206 ms**, vs Cartesia 91 ms and bulbul:v4-flash 229 ms (the "flash" model isn't faster from here). We accept **+115 ms** for an Indian-native voice. To be revisited by ear and in the P2 TTS check.
 - Streaming STT latency (finalization after VAD stop) is measured live from `turns.jsonl`, not in the batch test.
+
+### D-014 · TTS default switched to Cartesia sonic-3.6 · Dev (Day 3)
+- **Measured "first audible sound"** (first byte + leading silence), not just first byte: Cartesia Dev **249 ms** p50 (max 297) vs Sarvam v4-flash Aayan **351 ms** (max 560). See `docs/analysis/2026-12-04-tts-first-audible.md`.
+- **Live (Dec 4 00:36):** TTS stage p50 81 ms vs 221 ms with Sarvam. Session p50 **661 ms** logged, ≈ 0.85 s as heard.
+- **Trade-off / open:** Sarvam is Indian-native, while Cartesia's Hindi pronunciation is judged by ear. With Cartesia, the bot's spoken reply is saved truncated in its own history (C-008). Sarvam stays one line away in config. D-013's TTS part is superseded; Sarvam remains the STT.

@@ -20,7 +20,7 @@ Full diagrams (pipeline, one-turn sequence, latency split, target system, phase 
 flowchart LR
     mic([mic]) --> vpio["VPIO transport<br/>AEC · 48→16 kHz"] --> stt["Sarvam STT<br/>saaras:v4 codemix"] --> agg["User aggregator"]
     vpio -.-> vad["Silero VAD → Smart Turn v3"] --> agg
-    agg --> llm["Groq qwen3.8-27b<br/>reasoning off"] --> tts["Sarvam TTS<br/>bulbul:v4-flash"] --> out["VPIO player<br/>flush on barge-in"] --> spk([earphones])
+    agg --> llm["Groq qwen3.8-27b<br/>reasoning off"] --> tts["Cartesia TTS<br/>sonic-3.6 · Dev"] --> out["VPIO player<br/>flush on barge-in"] --> spk([earphones])
     out -.->|reference| vpio
     out --> asst["Assistant aggregator"] --> agg
 ```
@@ -33,7 +33,7 @@ flowchart LR
 | Transport | **Apple VPIO** (AVAudioEngine voice processing = AEC), our own Pipecat transport. Falls back to PyAudio + echo guard | Decided (D-012) |
 | VAD / turn | Silero VAD + Pipecat Smart Turn (local), plus our Hinglish filler logic | Decided, tune in P2 |
 | STT | **Sarvam saaras:v4 codemix** (default), Deepgram nova-3 alt, Whisper for the benchmark. Swappable via config | Decided (D-013) |
-| TTS | **Sarvam bulbul:v4-flash, voice aayan_hi_conversational** (default), Cartesia alt | Decided (D-013) |
+| TTS | **Cartesia sonic-3.6, voice Dev (male, hi)** (default, 249 ms to first audible sound), Sarvam bulbul:v4-flash Aayan alt (351 ms) | Decided (D-014) |
 | LLM (fast) | **Groq qwen3.8-27b, reasoning off** (220 ms TTFT). Cerebras/Gemini as alternates | Decided (D-005) |
 | LLM (strong) | Gemini (key available) for vision and agent planning | Open (P3/P4) |
 | Context (P3) | Python + pyobjc (NSWorkspace, AXUIElement, Quartz/screencapture) | Decided |
