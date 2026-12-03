@@ -51,7 +51,7 @@ Smart Turn fallback stalls: 3/10 · without stalls: p50 865 ms, p95 1424 ms
 
 ### Findings
 1. **Smart Turn stalls: 3/10 (30%), the worst rate on the new stack.** All three were complete turns, one of them a question ending in "?". Smart Turn v3 misreads Hindi intonation. The transcript already knows: Sarvam returns `?`/`।`/`.` on finals.
-2. **Without stalls: p50 865 ms, p95 1,424 ms.** Perceived ≈ 865 + ~125 ms leading silence (v4-flash median: 149, 125, 133, 116, 119, 124, 139, 18, 156, 115) + ~50 ms tap ≈ **1.04 s**. v4-flash has **less leading silence than v3** (~125 vs ~178 ms).
+2. **Without stalls: p50 865 ms, p95 1,424 ms.** Perceived ≈ 865 + ~125 ms leading silence (v4-flash median: 149, 125, 133, 116, 119, 124, 139, 18, 156, 115) + ~50 ms tap ≈ **1.04 s**. ~~v4-flash has less leading silence than v3 (~125 vs ~178 ms)~~. **Corrected** by the controlled test in [2026-12-04-tts-first-audible.md](2026-12-04-tts-first-audible.md): both are ~147 ms.
 3. **LLM tail:** p50 178 ms but one 999 ms spike, so Groq p95 is ~0.7 s.
 4. **Replies too long → user cut in 4 times.** Replies ran 2–3 sentences (7–10 s of audio).
 5. **Persona/LLM quality problems:**
