@@ -1,0 +1,13 @@
+# Analysis log
+
+Every test session gets a record here: measured numbers (from `scripts/latency_report.py --md`), what we saw, and what we changed because of it.
+Totals are **V2V to the first audio byte handed to the speaker**. Perceived latency adds TTS leading silence (~125–200 ms) and the VPIO tap delay (~50 ms) until those are logged directly.
+
+Regenerate any table: `uv run python scripts/latency_report.py --md` (or `--last 1` for the latest run).
+
+| Date | Session | Stack | p50 total | Headline |
+|---|---|---|---|---|
+| Dec 2 | [First voice loop](2026-12-02-first-loop.md) | Deepgram · Gemini · Cartesia · PyAudio | 0.94–1.48 s | Bot heard itself → echo guard → AEC |
+| Dec 3 20:17 | [VPIO + Gemini collapse](2026-12-03-vpio-gemini-collapse.md) | Deepgram · Gemini · Cartesia · VPIO | 4.71 s | Echo solved; Gemini 1.2 s TTFT; Smart Turn stalls 4/5 |
+| Dec 3 21:02–21:12 | [Switch to Sarvam + Groq](2026-12-03-sarvam-groq-switch.md) | Sarvam · Groq qwen · Sarvam v3 · VPIO | **0.78 s** | 6× faster; TTS leading silence hidden in totals |
+| Dec 4 00:13 / 00:20 | [Voice tests](2026-12-04-voice-tests.md) | Sarvam · Groq qwen · bulbul v3 Kavya / v4-flash Rahul | 0.84 / 1.06 s | Smart Turn stalls 30% on Hindi; persona leaks ("मैं Qwen हूँ") |
