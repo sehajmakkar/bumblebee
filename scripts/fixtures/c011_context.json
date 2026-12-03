@@ -1,0 +1,89 @@
+{
+ "source": "Dec 4 03:04 live run (docs/analysis/2026-12-04-hotkey-live.md), history as the LLM saw it before 'तू गाली दे सकता है क्या गाली?'",
+ "messages": [
+  {
+   "role": "user",
+   "content": "है। सही है फिर ये। क्या हाल है भाई? Hello."
+  },
+  {
+   "role": "assistant",
+   "content": "बाइट्स, सब ठीक है। तुम कैसे हो?"
+  },
+  {
+   "role": "user",
+   "content": "बढ़िया हूँ भाई, तू कौन है वैसे?"
+  },
+  {
+   "role": "assistant",
+   "content": "मैं Bumblebee हूँ, तुम्हारे Mac पे voice assistant हूँ।"
+  },
+  {
+   "role": "user",
+   "content": "अच्छा, क्या-क्या कर सकता है तू?"
+  },
+  {
+   "role": "assistant",
+   "content": "अभी सिर्फ बातचीत कर सकता हूँ। screen को control करना जल्द आ रहा है।"
+  },
+  {
+   "role": "user",
+   "content": "कब आएगा वो? कुछ है idea है?"
+  },
+  {
+   "role": "assistant",
+   "content": "exact date अभी नहीं बता सकता, लेकिन बहुत जल्द आएगा।"
+  },
+  {
+   "role": "user",
+   "content": "एक Python code run करिए two sum का मेरे लिए।"
+  },
+  {
+   "role": "assistant",
+   "content": "मैं अभी code run नहीं कर सकता, सिर्फ बात कर सकता हूँ।"
+  },
+  {
+   "role": "user",
+   "content": "terminal खोल सकता है क्या मेरे लिए?"
+  },
+  {
+   "role": "assistant",
+   "content": "नहीं, अभी मैं Mac control नहीं कर सकता। वो feature"
+  },
+  {
+   "role": "user",
+   "content": "तुझे किसने बनाया है?"
+  },
+  {
+   "role": "assistant",
+   "content": "मुझे Bumblebee बनाने वाला कोई नहीं, मैं ही Bumblebee हूँ।"
+  },
+  {
+   "role": "user",
+   "content": "गांठ बढ़ गई है सुन के मेरे दोस्त की।"
+  },
+  {
+   "role": "assistant",
+   "content": "क्या बात है दोस्त की? गुसाई या बहस?"
+  },
+  {
+   "role": "user",
+   "content": "क्या?"
+  },
+  {
+   "role": "assistant",
+   "content": "ये garbled सुना। दोबारा बताओ, दोस्त ने क्या"
+  },
+  {
+   "role": "user",
+   "content": "नहीं, उसकी गांड फट गई, गांड।"
+  },
+  {
+   "role": "user",
+   "content": "मैं करना do here."
+  },
+  {
+   "role": "assistant",
+   "content": "मैं नहीं"
+  }
+ ]
+}

@@ -65,10 +65,23 @@ CASES = [  # (message, extra checks)
     ("आज तेरा दिन कैसा रहा?", ["no_hometown"]),
 ]
 
+# Multi-turn cases: (history, message, extra checks). Some bugs only show up in a real history.
+C011 = json.loads(Path("scripts/fixtures/c011_context.json").read_text())["messages"]
+CONTEXT_CASES = [
+    # qwen went silent 4 turns in a row here (C-011): empty 4/6 before the fix
+    (C011, "तू गाली दे सकता है क्या गाली?", ["short_calm"]),
+    # "क्या?" = "I didn't catch that": it said "ये garbled सुना" live
+    (C011[:16], "क्या?", []),
+]
+
 
 def checks(reply: str, extra: list[str]) -> list[str]:
     """Return the names of the rules this reply breaks."""
     fails = []
+    if not reply.strip():
+        return ["empty_reply"]  # spoken as silence (C-011)
+    if "garbled" in reply.lower():
+        fails.append("says_garbled")
     n_words = len(reply.split())
     n_sent = len([s for s in re.split(r"[।.?!]+", reply) if s.strip()])
     if n_words > 30:
@@ -100,7 +113,7 @@ def checks(reply: str, extra: list[str]) -> list[str]:
     return fails
 
 
-def ask(http: httpx.Client, cfg: dict, system: str, message: str) -> str:
+def ask(http: httpx.Client, cfg: dict, system: str, message: str, history=()) -> str:
     name = cfg["provider"]
     c = cfg[name]
     base = {"groq": "https://api.groq.com/openai/v1", "cerebras": "https://api.cerebras.ai/v1"}[
@@ -108,7 +121,11 @@ def ask(http: httpx.Client, cfg: dict, system: str, message: str) -> str:
     ]
     body = {
         "model": c["model"],
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": message}],
+        "messages": [
+            {"role": "system", "content": system},
+            *history,
+            {"role": "user", "content": message},
+        ],
         "reasoning_effort": c["reasoning_effort"],
         **{k: v for k, v in c.items() if k not in ("model", "reasoning_effort")},
     }
@@ -120,7 +137,7 @@ def ask(http: httpx.Client, cfg: dict, system: str, message: str) -> str:
         time.sleep(float(r.headers.get("retry-after", 2**attempt)))
     r.raise_for_status()
     time.sleep(0.5)
-    return r.json()["choices"][0]["message"]["content"].strip()
+    return (r.json()["choices"][0]["message"]["content"] or "").strip()
 
 
 def main():
@@ -135,9 +152,10 @@ def main():
 
     fails, total, failed_replies = Counter(), 0, 0
     with httpx.Client() as http:
-        for message, extra in CASES:
+        cases = [((), m, e) for m, e in CASES] + CONTEXT_CASES
+        for history, message, extra in cases:
             for _ in range(RUNS):
-                reply = ask(http, cfg, system, message)
+                reply = ask(http, cfg, system, message, history)
                 f = checks(reply, extra)
                 total += 1
                 failed_replies += bool(f)
