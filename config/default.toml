@@ -54,9 +54,11 @@ reasoning_effort = "none"      # reasoning models think before speaking; for voi
 reasoning_format = "hidden"    # Groq strips any reasoning server-side (C-009; ThinkFilter is the backstop)
 max_completion_tokens = 256    # REQUIRED on Groq free tier: uncapped requests reserve 2048 > 1000 output tok/min → 429 (C-012)
 
-[llm.cerebras]                 # p50 371 ms (thinks ~50–170 chars first); requests/min limited
-model = "gpt-oss-120b"
-reasoning_effort = "low"
+[llm.cerebras]                 # TEST backend (D-017): same qwen weights as Groq, 1M tokens/day but 5 requests/min
+model = "qwen-3.8-27b"         # first text ~590 ms (Groq ~160 ms): never use it for latency numbers
+reasoning_effort = "none"      # no reasoning_format here: Cerebras rejects "hidden" for qwen (ThinkFilter covers it)
+max_completion_tokens = 256
+# was: gpt-oss-120b, reasoning_effort "low" (p50 371 ms, thinks first) — the Day 2 latency alternate
 
 [llm.google]                   # p50 4045 ms on Day 2 (free tier), 772 ms on Day 1
 model = "gemini-3.5-flash-lite"

@@ -3,8 +3,12 @@
 Sends real messages from Day 1–3 runs to the configured fast LLM (same model + reasoning
 settings as the bot), RUNS times each, and checks every reply against simple, objective rules.
 
-Run: uv run python scripts/persona_check.py                  (current persona.md)
+Run: uv run python scripts/persona_check.py                  (current persona.md, Cerebras)
      uv run python scripts/persona_check.py --prompt HEAD    (persona.md as committed)
+     uv run python scripts/persona_check.py --provider groq  (the live provider; costs Groq quota)
+
+Default provider is Cerebras (D-017): same qwen weights, 1M tokens/day vs Groq's 200k, so evals
+don't eat the live budget. It allows 5 requests/min, so calls are paced (~8 min per run).
 """
 
 import argparse
@@ -130,25 +134,27 @@ def ask(http: httpx.Client, cfg: dict, system: str, message: str, history=()) ->
         **{k: v for k, v in c.items() if k not in ("model", "reasoning_effort")},
     }
     hdr = {"Authorization": f"Bearer {os.environ[name.upper() + '_API_KEY']}"}
-    for attempt in range(6):  # free tiers rate-limit: honour Retry-After, back off
+    for attempt in range(8):  # free tiers rate-limit: honour Retry-After, back off
         r = http.post(f"{base}/chat/completions", json=body, headers=hdr, timeout=30)
         if r.status_code != 429:
             break
-        time.sleep(float(r.headers.get("retry-after", 2**attempt)))
+        time.sleep(float(r.headers.get("retry-after", min(2**attempt, 30))))
     r.raise_for_status()
-    time.sleep(0.5)
+    time.sleep(12.5 if name == "cerebras" else 0.5)  # Cerebras: 5 requests/min
     return (r.json()["choices"][0]["message"]["content"] or "").strip()
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prompt", default=PERSONA, help="path, or a git revision like HEAD")
+    ap.add_argument("--provider", default="cerebras", choices=["cerebras", "groq"])
     a = ap.parse_args()
     if Path(a.prompt).exists():
         system = Path(a.prompt).read_text()
     else:
         system = subprocess.check_output(["git", "show", f"{a.prompt}:{PERSONA}"], text=True)
     cfg = tomllib.loads(Path("config/default.toml").read_text())["llm"]
+    cfg["provider"] = a.provider
 
     fails, total, failed_replies = Counter(), 0, 0
     with httpx.Client() as http:
