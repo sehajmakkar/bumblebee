@@ -1,0 +1,87 @@
+"""Per-session latency report from logs/turns.jsonl: p50 / p95 / max per stage.
+
+A "session" = one `uv run bumblebee` run (turns less than 3 min apart).
+Run: uv run python scripts/latency_report.py            (all sessions)
+     uv run python scripts/latency_report.py --last 1   (latest session only)
+     uv run python scripts/latency_report.py --md       (markdown tables, for docs/analysis/)
+"""
+
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+
+LOG = Path("logs/turns.jsonl")
+STAGES = [
+    "endpointing wait",
+    "transcription",
+    "turn detection",
+    "LLM inference",
+    "sentence aggregation",
+    "speech synthesis",
+]
+STALL_SECS = 1.0  # turn detection above this = Smart Turn fell back to its silence timer
+GAP_SECS = 180
+
+
+def pct(xs: list[float], p: float) -> float:
+    xs = sorted(xs)
+    k = (len(xs) - 1) * p
+    lo, hi = int(k), min(int(k) + 1, len(xs) - 1)
+    return xs[lo] + (xs[hi] - xs[lo]) * (k - lo)
+
+
+def stage(row: dict, name: str) -> float:
+    return next((c["duration_secs"] for c in row["contributions"] if c["label"] == name), 0.0)
+
+
+def sessions(rows: list[dict]) -> list[list[dict]]:
+    out: list[list[dict]] = []
+    for r in rows:
+        if out and r["ts"] - out[-1][-1]["ts"] < GAP_SECS:
+            out[-1].append(r)
+        else:
+            out.append([r])
+    return out
+
+
+def report(rs: list[dict], md: bool) -> str:
+    start = dt.datetime.fromtimestamp(rs[0]["ts"]).strftime("%Y-%m-%d %H:%M")
+    prov = rs[-1].get("providers", "providers not logged (before Dec 4 00:25)")
+    stalls = sum(stage(r, "turn detection") > STALL_SECS for r in rs)
+    clean = [r["total_secs"] for r in rs if stage(r, "turn detection") <= STALL_SECS]
+    lines = []
+    if md:
+        lines += [
+            f"**{start}** · {len(rs)} turns · {prov}",
+            "",
+            "| Stage | p50 ms | p95 ms | max ms |",
+            "|---|---|---|---|",
+        ]
+    else:
+        lines += [f"\n{start}  n={len(rs)}  {prov}"]
+    for name in STAGES + ["TOTAL"]:
+        xs = [r["total_secs"] if name == "TOTAL" else stage(r, name) for r in rs]
+        p50, p95, mx = (pct(xs, 0.5) * 1000, pct(xs, 0.95) * 1000, max(xs) * 1000)
+        if md:
+            b = "**" if name == "TOTAL" else ""
+            lines.append(f"| {b}{name}{b} | {b}{p50:.0f}{b} | {b}{p95:.0f}{b} | {mx:.0f} |")
+        else:
+            lines.append(f"  {name:21} p50 {p50:6.0f}   p95 {p95:6.0f}   max {mx:6.0f} ms")
+    tail = f"Smart Turn fallback stalls: {stalls}/{len(rs)}"
+    if clean:
+        c50, c95 = pct(clean, 0.5) * 1000, pct(clean, 0.95) * 1000
+        tail += f" · without stalls: p50 {c50:.0f} ms, p95 {c95:.0f} ms"
+    lines.append(("\n" if md else "  ") + tail)
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--last", type=int, default=0)
+    ap.add_argument("--md", action="store_true")
+    a = ap.parse_args()
+    rows = [json.loads(line) for line in LOG.open()]
+    rows = [r for r in rows if r.get("measured_from") == "user_silence"]
+    ss = sessions(rows)[-a.last :] if a.last else sessions(rows)
+    print("\n\n".join(report(s, a.md) for s in ss))
