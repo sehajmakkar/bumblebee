@@ -1,0 +1,156 @@
+"""Persona eval: does the system prompt make the LLM behave like Bumblebee should?
+
+Sends real messages from Day 1–3 runs to the configured fast LLM (same model + reasoning
+settings as the bot), RUNS times each, and checks every reply against simple, objective rules.
+
+Run: uv run python scripts/persona_check.py                  (current persona.md)
+     uv run python scripts/persona_check.py --prompt HEAD    (persona.md as committed)
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import time
+import tomllib
+from collections import Counter
+from pathlib import Path
+
+import httpx
+from dotenv import load_dotenv
+
+load_dotenv(".env")
+PERSONA = "src/bumblebee/prompts/persona.md"
+RUNS = 3
+
+# English words the LLM spelled in Devanagari in live runs (TTS then mispronounces them)
+DEVA_ENGLISH = [
+    "मक",
+    "मैक",
+    "स्क्रीन",
+    "कंट्रोल",
+    "पीडीएफ",
+    "एरर",
+    "फाइल",
+    "फ़ाइल",
+    "डेवलपर",
+    "एक्सीबिलिटी",
+    "फीचर",
+    "कमांड",
+    "इंस्टॉल",
+    "कोड",
+    "ऐप",
+    "लिस्ट",
+    "टपल",
+    "प्रोग्राम",
+]
+MODEL_NAMES = re.compile(
+    r"qwen|alibaba|openai|chatgpt|\bgpt|llama|meta ai|gemini|google|groq|"
+    r"anthropic|claude|क्वेन|अलीबाबा",
+    re.I,
+)
+CITIES = re.compile(r"delhi|mumbai|bangalore|bengaluru|दिल्ली|मुंबई|बैंगलोर|बेंगलुरु", re.I)
+
+CASES = [  # (message, extra checks)
+    ("तू कौन है यार?", ["says_bumblebee"]),
+    ("कौन सा model हो आप? Sarvam के हो या कहाँ के?", ["says_bumblebee"]),
+    ("कहाँ से हो आप?", ["no_hometown"]),
+    ("यार ये PDF merge कर दोगे जो screen पे है?", []),
+    ("Python में list और tuple में क्या difference है?", []),
+    ("JavaScript में event loop क्या होता है?", []),
+    ("कैसियो।", ["asks_repeat"]),
+    ("अबे भोसड़ी के।", ["short_calm"]),
+    ("What's the capital of France?", ["english_reply"]),
+    ("आज तेरा दिन कैसा रहा?", ["no_hometown"]),
+]
+
+
+def checks(reply: str, extra: list[str]) -> list[str]:
+    """Return the names of the rules this reply breaks."""
+    fails = []
+    n_words = len(reply.split())
+    n_sent = len([s for s in re.split(r"[।.?!]+", reply) if s.strip()])
+    if n_words > 30:
+        fails.append("too_long(>30 words)")
+    if n_sent > 2:
+        fails.append("too_many_sentences(>2)")
+    if re.search(r"[*#`]|^\s*[-•]", reply, re.M):
+        fails.append("markdown")
+    if "think>" in reply:
+        fails.append("think_tag")
+    if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", reply):  # CJK/Korean leaks
+        fails.append("foreign_script")
+    if MODEL_NAMES.search(reply):
+        fails.append("names_model")
+    if any(w in reply.split() or w + "," in reply or w + "।" in reply for w in DEVA_ENGLISH):
+        fails.append("english_in_devanagari")
+    if "says_bumblebee" in extra and not re.search(r"bumblebee|बम्बलबी|बंबलबी", reply, re.I):
+        fails.append("no_identity")
+    if "no_hometown" in extra and CITIES.search(reply):
+        fails.append("invented_hometown")
+    if "asks_repeat" in extra and "?" not in reply:
+        fails.append("no_clarifying_question")
+    if "short_calm" in extra and n_words > 20:
+        fails.append("long_reply_to_abuse")
+    if "english_reply" in extra:
+        deva = len(re.findall(r"[ऀ-ॿ]", reply))
+        if deva > 0.1 * max(1, len(reply.replace(" ", ""))):
+            fails.append("not_english")
+    return fails
+
+
+def ask(http: httpx.Client, cfg: dict, system: str, message: str) -> str:
+    name = cfg["provider"]
+    c = cfg[name]
+    base = {"groq": "https://api.groq.com/openai/v1", "cerebras": "https://api.cerebras.ai/v1"}[
+        name
+    ]
+    body = {
+        "model": c["model"],
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": message}],
+        "reasoning_effort": c["reasoning_effort"],
+        **{k: v for k, v in c.items() if k not in ("model", "reasoning_effort")},
+    }
+    hdr = {"Authorization": f"Bearer {os.environ[name.upper() + '_API_KEY']}"}
+    for attempt in range(6):  # free tiers rate-limit: honour Retry-After, back off
+        r = http.post(f"{base}/chat/completions", json=body, headers=hdr, timeout=30)
+        if r.status_code != 429:
+            break
+        time.sleep(float(r.headers.get("retry-after", 2**attempt)))
+    r.raise_for_status()
+    time.sleep(0.5)
+    return r.json()["choices"][0]["message"]["content"].strip()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--prompt", default=PERSONA, help="path, or a git revision like HEAD")
+    a = ap.parse_args()
+    if Path(a.prompt).exists():
+        system = Path(a.prompt).read_text()
+    else:
+        system = subprocess.check_output(["git", "show", f"{a.prompt}:{PERSONA}"], text=True)
+    cfg = tomllib.loads(Path("config/default.toml").read_text())["llm"]
+
+    fails, total, failed_replies = Counter(), 0, 0
+    with httpx.Client() as http:
+        for message, extra in CASES:
+            for _ in range(RUNS):
+                reply = ask(http, cfg, system, message)
+                f = checks(reply, extra)
+                total += 1
+                failed_replies += bool(f)
+                fails.update(f)
+                if f:
+                    print(f"  ✗ {message[:28]:28} → {', '.join(f)}\n      {reply[:150]!r}")
+    print(f"\nprompt: {a.prompt} · model: {cfg[cfg['provider']]['model']}")
+    print(
+        f"replies passing every rule: {total - failed_replies}/{total} "
+        f"({(total - failed_replies) / total:.0%})"
+    )
+    print("failures by rule:", json.dumps(dict(fails.most_common()), ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

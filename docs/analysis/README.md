@@ -15,3 +15,4 @@ Regenerate any table: `uv run python scripts/latency_report.py --md` (or `--last
 | Dec 4 00:36 | [Cartesia live](2026-12-04-cartesia-live.md) | Sarvam STT · Groq qwen · **Cartesia Dev** · VPIO | **0.66 s** (≈0.85 s heard) | Fastest yet; Hindi questions still stall Smart Turn; stray "या" made a junk turn |
 | Dec 4 00:45 | [Cartesia run 2](2026-12-04-cartesia-run2.md) | Sarvam STT · Groq qwen · Cartesia Dev · VPIO | **0.73 s** (p95 0.94 s, ≈0.91 s heard) | All 7 turns < 1 s, 0 stalls; qwen leaked `</think>` into speech (C-009) |
 | Dec 4 (offline) | [TTS script check (D-008)](2026-12-04-tts-script-check.md) | Cartesia Dev / Sarvam Aayan × roman / mixed / deva | — | Mixed script best or tied (98%); "मक" was an LLM spelling error |
+| Dec 4 (offline) | [Persona v2](2026-12-04-persona-v2.md) | Groq qwen3.8, 10 real messages × 3 | — | Rule pass rate 60% → **100%**; v1 said "मैं Qwen hoon, Alibaba…" |
