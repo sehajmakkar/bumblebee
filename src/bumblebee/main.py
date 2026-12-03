@@ -41,7 +41,8 @@ TURNS_LOG = ROOT / "logs" / "turns.jsonl"
 def describe(cfg: dict) -> str:
     """One-line provider summary, logged with every turn so analyses know what ran."""
     stt, llm, tts_cfg = (cfg[k][cfg[k]["provider"]] for k in ("stt", "llm", "tts"))
-    tts = tts_cfg.get("model", "sonic") + "/" + tts_cfg.get("voice", tts_cfg.get("voice_id", "?"))
+    voice = tts_cfg.get("voice") or tts_cfg.get("voice_name") or tts_cfg["voice_id"]
+    tts = f"{tts_cfg.get('model', 'sonic-3.6')}/{voice}"
     return (
         f"STT {cfg['stt']['provider']} {stt['model']} · LLM {cfg['llm']['provider']} {llm['model']}"
         f" · TTS {cfg['tts']['provider']} {tts} · {cfg['audio']['transport']}"
