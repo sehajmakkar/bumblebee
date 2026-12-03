@@ -37,6 +37,7 @@ from bumblebee.pipeline.echo_guard import (
 from bumblebee.pipeline.hinglish_turn import HinglishTurnStopStrategy
 from bumblebee.pipeline.input_recorder import InputRecorder
 from bumblebee.pipeline.mic_gate import MicGate
+from bumblebee.pipeline.reply_guard import EmptyReplyGuard
 from bumblebee.pipeline.think_filter import ThinkFilter
 from bumblebee.providers import make_llm, make_stt, make_tts, warm_up_llm
 
@@ -143,6 +144,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             aggregators.user(),  # VAD + turn detection → "user turn done" → context to LLM
             llm,  # context → streamed text tokens
             ThinkFilter(),  # never speak <think>…</think> (C-009)
+            EmptyReplyGuard(cfg["llm"]["empty_reply_fallback"]),  # every turn speaks (C-011)
             BotSpeechTracker(speech),  # remember what the bot is about to say (for the echo guard)
             tts,  # text (chunked into sentences) → streamed audio frames
             transport.output(),  # audio → speaker (and gets flushed on interruption)

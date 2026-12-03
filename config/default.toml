@@ -45,11 +45,14 @@ language = "multi"             # code-switching mode: Hindi + English in one str
 
 [llm]
 provider = "groq"              # groq | cerebras | google
+# Spoken when an LLM turn produces no text: a silent "refusal" (C-011) or an API error
+empty_reply_fallback = "हम्म, इसका जवाब नहीं बन पाया। कुछ और पूछो?"
 
 [llm.groq]                     # first spoken token p50 220 ms
 model = "qwen/qwen3.8-27b"
 reasoning_effort = "none"      # reasoning models think before speaking; for voice, don't
 reasoning_format = "hidden"    # Groq strips any reasoning server-side (C-009; ThinkFilter is the backstop)
+max_completion_tokens = 256    # REQUIRED on Groq free tier: uncapped requests reserve 2048 > 1000 output tok/min → 429 (C-012)
 
 [llm.cerebras]                 # p50 371 ms (thinks ~50–170 chars first); requests/min limited
 model = "gpt-oss-120b"

@@ -34,7 +34,14 @@ def make_stt(cfg: dict):
 # Request params the OpenAI SDK accepts as keyword arguments. Anything else (Groq's
 # reasoning_format, …) must go inside extra_body, or the SDK raises TypeError before
 # sending anything (C-010).
-OPENAI_SDK_KWARGS = {"reasoning_effort", "temperature", "top_p", "max_tokens", "seed"}
+OPENAI_SDK_KWARGS = {
+    "reasoning_effort",
+    "temperature",
+    "top_p",
+    "max_tokens",
+    "max_completion_tokens",
+    "seed",
+}
 
 
 def openai_extra(c: dict) -> dict:
@@ -111,12 +118,11 @@ async def warm_up_llm(llm, cfg: dict, system_prompt: str) -> None:
     try:
         await llm._client.chat.completions.create(
             model=c["model"],
-            max_tokens=1,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": "hi"},
             ],
-            **openai_extra(c),
+            **{**openai_extra(c), "max_completion_tokens": 1},
         )
         logger.info(f"🔥 LLM warm-up done in {(time.perf_counter() - t0) * 1000:.0f} ms")
     except Exception as e:  # never let a warm-up failure stop the bot
