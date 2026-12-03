@@ -38,6 +38,16 @@ PERSONA = (Path(__file__).parent / "prompts" / "persona.md").read_text()
 TURNS_LOG = ROOT / "logs" / "turns.jsonl"
 
 
+def describe(cfg: dict) -> str:
+    """One-line provider summary, logged with every turn so analyses know what ran."""
+    stt, llm, tts_cfg = (cfg[k][cfg[k]["provider"]] for k in ("stt", "llm", "tts"))
+    tts = tts_cfg.get("model", "sonic") + "/" + tts_cfg.get("voice", tts_cfg.get("voice_id", "?"))
+    return (
+        f"STT {cfg['stt']['provider']} {stt['model']} · LLM {cfg['llm']['provider']} {llm['model']}"
+        f" · TTS {cfg['tts']['provider']} {tts} · {cfg['audio']['transport']}"
+    )
+
+
 def build_task(cfg: dict) -> PipelineWorker:
     a, v = cfg["audio"], cfg["vad"]
 
@@ -66,10 +76,8 @@ def build_task(cfg: dict) -> PipelineWorker:
     stt = make_stt(cfg["stt"])
     llm = make_llm(cfg["llm"], PERSONA)
     tts = make_tts(cfg["tts"])
-    logger.info(
-        f"providers: STT {cfg['stt']['provider']} · LLM {cfg['llm']['provider']} "
-        f"({cfg['llm'][cfg['llm']['provider']]['model']}) · TTS {cfg['tts']['provider']}"
-    )
+    providers = describe(cfg)
+    logger.info(f"providers: {providers}")
 
     # Conversation memory + turn-taking. The user aggregator collects transcripts into a turn.
     # Silero VAD says "speech started/stopped". Smart Turn v3 (Pipecat's default stop strategy)
@@ -129,7 +137,8 @@ def build_task(cfg: dict) -> PipelineWorker:
         print("\n" + "\n".join(breakdown.turn_contribution_lines()))
         TURNS_LOG.parent.mkdir(exist_ok=True)
         with TURNS_LOG.open("a") as f:
-            f.write(json.dumps({"ts": time.time(), **breakdown.model_dump(mode="json")}) + "\n")
+            row = {"ts": time.time(), "providers": providers, **breakdown.model_dump(mode="json")}
+            f.write(json.dumps(row) + "\n")
 
     return PipelineWorker(
         pipeline,
