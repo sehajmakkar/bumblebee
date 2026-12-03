@@ -10,6 +10,8 @@ import time
 from pathlib import Path
 
 from loguru import logger
+from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
+from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADParams
 from pipecat.observers.user_bot_latency_observer import MeasuredFrom, UserBotLatencyObserver
@@ -31,6 +33,7 @@ from bumblebee.pipeline.echo_guard import (
     BotSpeechTracker,
     EchoGuardUserTurnStartStrategy,
 )
+from bumblebee.pipeline.hinglish_turn import HinglishTurnStopStrategy
 from bumblebee.pipeline.input_recorder import InputRecorder
 from bumblebee.pipeline.think_filter import ThinkFilter
 from bumblebee.providers import make_llm, make_stt, make_tts, warm_up_llm
@@ -99,6 +102,14 @@ def build_task(cfg: dict) -> PipelineWorker:
                 tail_secs=e["tail_secs"],
             )
         ]
+    # Turn STOP: Smart Turn v3 (audio model) + Hinglish transcript check (hinglish_turn.py)
+    t = cfg["turn"]
+    stop = HinglishTurnStopStrategy(
+        turn_analyzer=LocalSmartTurnAnalyzerV3(
+            params=SmartTurnParams(stop_secs=t["smart_turn_fallback_secs"])
+        ),
+        grace_secs=t["transcript_grace_secs"],
+    )
     context = LLMContext()
     aggregators = LLMContextAggregatorPair(
         context,
@@ -108,7 +119,7 @@ def build_task(cfg: dict) -> PipelineWorker:
                     confidence=v["confidence"], start_secs=v["start_secs"], stop_secs=v["stop_secs"]
                 )
             ),
-            user_turn_strategies=UserTurnStrategies(start=start),  # stop = Smart Turn v3 default
+            user_turn_strategies=UserTurnStrategies(start=start, stop=[stop]),
         ),
     )
 

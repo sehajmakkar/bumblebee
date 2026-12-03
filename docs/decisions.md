@@ -18,6 +18,7 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 | D-011 | 2026-12-02 | No standalone labs: concept + key code, learn by testing the product | Decided |
 | D-013 | 2026-12-03 | Sarvam for STT (saaras:v4 codemix) and TTS (bulbul:v3), Deepgram/Cartesia as alternates | Decided |
 | D-014 | 2026-12-04 | TTS default → Cartesia sonic-3.6 Dev (first audible 249 vs 351 ms) | Decided |
+| D-015 | 2026-12-04 | End of turn = Smart Turn v3 + transcript punctuation check; fallback 3 s → 1.5 s | Decided (to measure on Day 5) |
 | D-012 | 2026-12-02 | Echo: Apple VPIO AEC transport; text-level guard as optional backstop | Decided |
 
 ---
@@ -111,3 +112,8 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 
 ### D-008 update · Mixed script, decided by a TTS → STT round trip (Dec 4)
 Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for all three. Mixed is best or tied and fastest (259 ms first audible on Cartesia). The "मक" bug was the LLM's spelling, so persona v2 bans Devanagari spellings of English words. Details: `docs/analysis/2026-12-04-tts-script-check.md`.
+
+### D-015 · End of turn: Smart Turn v3 + transcript punctuation (Day 3)
+- **Problem:** Smart Turn called finished Hindi turns INCOMPLETE in 10–30% of turns per session, so they ended only on its 3 s fallback (~2.8 s stalls). Every stalled turn's *final* transcript ended in `?`/`।`/`.`.
+- **Decision:** `HinglishTurnStopStrategy` (subclass of Pipecat's `TurnAnalyzerUserTurnStopStrategy`). Smart Turn stays the main judge. If it says INCOMPLETE but the final transcript `sounds_finished()` (ends a sentence, not on a filler; a `?` ending always counts, since "तो?"/"ना?" are question tags), end the turn after **0.25 s** grace, cancelled if VAD hears speech again. Fallback `stop_secs` 3.0 → **1.5 s**.
+- **Trade-off:** a user pausing > 1.5 s mid-thought without punctuation, or right after a `?`, can be cut off. Measure the false-cutoff rate vs delay on the Day 5 endpointing eval set and tune `[turn]` in config.
