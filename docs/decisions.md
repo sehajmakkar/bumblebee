@@ -9,13 +9,14 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 | D-002 | 2026-12-02 | Pipecat for the realtime pipeline | Decided |
 | D-003 | 2026-12-02 | Local audio, wired headphones + Mac mic, no AEC in v1 | Decided |
 | D-004 | 2026-12-02 | Providers swappable via config | Decided |
-| D-005 | 2026-12-02 | Fast LLM chosen by measured TTFT on free/cheap tiers | Open |
+| D-005 | 2026-12-02 | Fast LLM chosen by measured TTFT → Groq qwen3.8-27b, reasoning off | Decided (Day 2) |
 | D-006 | 2026-12-02 | Voice-depth phase moved before context/actions | Decided (folded into D-010) |
 | D-007 | 2026-12-02 | Phase 3 context in Python (pyobjc) first, Swift later | Decided |
 | D-008 | 2026-12-02 | Hinglish reply script (Roman vs Devanagari vs mixed) for TTS | Open |
 | D-009 | 2026-12-02 | User voice recordings stay out of the public repo | Decided |
 | D-010 | 2026-12-02 | 9-day sprint: ship v1 Dec 10, scope cut | Decided |
 | D-011 | 2026-12-02 | No standalone labs: concept + key code, learn by testing the product | Decided |
+| D-013 | 2026-12-03 | Sarvam for STT (saaras:v4 codemix) and TTS (bulbul:v3), Deepgram/Cartesia as alternates | Decided |
 | D-012 | 2026-12-02 | Echo: Apple VPIO AEC transport; text-level guard as optional backstop | Decided |
 
 ---
@@ -81,3 +82,23 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 - **Text-level guard (shipped):** phonetic overlap between the transcript and the bot's reply. It catches most echo, but it's slow (waits for STT, ~0.3–0.6 s) and fundamentally ambiguous: the user's "रुको" vs the bot's "रुके" → same skeleton.
 - **Options:** (a) Apple Voice Processing I/O (FaceTime/Siri's AEC) via AVAudioEngine `setVoiceProcessingEnabled`, as a custom Pipecat transport through pyobjc, which later moves into the Swift app. (b) Pipecat SmallWebRTC transport + a browser page (Chrome AEC3). (c) WebRTC AEC3 Python bindings as an input filter, using the bot's output as the reference.
 - **Decision:** (a), chosen by the user on Day 1. Built as `src/bumblebee/transports/vpio.py`: one AVAudioEngine, an input tap → 16 kHz resample → Pipecat, Pipecat output → AVAudioPlayerNode paced 60 ms ahead, and `player.stop()` on interruption. Ducking of other audio set to minimum. Known cost: 100 ms tap blocks (C-004).
+
+### D-005 update (Day 2): Groq qwen3.8-27b with reasoning off
+`scripts/latency_compare.py llm`, warm, persona prompt, 5 Hinglish prompts, time to the first **spoken** token:
+
+| Model | p50 | max |
+|---|---|---|
+| **Groq qwen/qwen3.8-27b** (`reasoning_effort: none`) | **220 ms** | 437 ms |
+| Cerebras gpt-oss-120b (`low`; thinks 50–170 chars first) | 371 ms | 562 ms |
+| Cerebras qwen-3.8-27b (`none`) | 519–673 ms | 903 ms |
+| Groq gpt-oss-120b / 20b (`low`) | 788 / 957 ms | 1000 / 1499 ms |
+| Gemini 3.5 flash-lite (free tier) | 4045 ms | 15227 ms |
+
+- Only Groq qwen fits the 300 ms budget. Cerebras's TLS connect from here is faster (116 vs 245 ms), but its time to first token is slower, and gpt-oss-120b hit the requests-per-minute cap until runs were paced.
+- **Reasoning models must have reasoning off for voice:** qwen on Cerebras without `none` spent all 300 tokens thinking and never spoke.
+- Gemini stays configured (`[llm.google]`) for vision/agent work later.
+
+### D-013 · Sarvam for STT and TTS (user call, Day 2)
+- **STT:** `saaras:v4`, `hi-IN`, **`codemix` mode**. On the Day 1 WAV it gave `हाँ तो मतलब क्या error है ये?` (correct) in 585 ms batch vs Deepgram 733 ms. `transcribe` mode writes English words in Devanagari (`एरर`), which is worse for the LLM.
+- **TTS:** `bulbul:v3`, voice `kavya`. First audio byte p50 **206 ms**, vs Cartesia 91 ms and bulbul:v4-flash 229 ms (the "flash" model isn't faster from here). We accept **+115 ms** for an Indian-native voice. To be revisited by ear and in the P2 TTS check.
+- Streaming STT latency (finalization after VAD stop) is measured live from `turns.jsonl`, not in the batch test.
