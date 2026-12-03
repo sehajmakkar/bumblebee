@@ -7,11 +7,11 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 | Day | Build tasks | Routine (devlog · concept notes · 2 posts) | Notes |
 |---|---|---|---|
 | 1 · Dec 2 | ✅ 4/4 | ✅ devlog · 📝 notes 01–06 + 19 (your words pending) · ✅ 2 post drafts | voice loop landed a day early |
-| 2 · Dec 3 | 🟡 2/3 (Roman vs Devanagari check + persona v2 open) | ❌ devlog · ❌ notes · ❌ posts | most of the day went to unplanned AEC (VPIO) |
+| 2 · Dec 3 | ✅ 4/4 (D-008 mixed script + persona v2 done in Dec 4 catch-up) | ✅ devlog · ✅ 2 post drafts · notes: 04–06 + 19 already written | most of the day went to unplanned AEC (VPIO) |
 | 3 · Dec 4 | 🟡 1.5/3 (report ✅, VAD/turn ✅, barge-in timing ❌, hotkey ❌) | ❌ | Cartesia switch: **p50 0.66 s logged / ≈ 0.85 s heard** |
 
 **Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture.
-**Debt to clear:** Day 2–3 devlogs + 4 X posts, concept notes 07–09 (+ your own words for 01–06, 19), D-008 (Roman vs Devanagari), persona v2.
+**Debt to clear:** Day 3 devlog + 2 X posts, concept notes 07–09 (+ your own words for 01–06, 19), D-008 (Roman vs Devanagari), persona v2.
 **New issues from live runs (C-008, analysis records):** Smart Turn stalls on Hindi questions (10–30% of turns), stray sounds and backchannels starting junk turns, cold first LLM call (~0.7 s), the bot's saved reply truncated with Cartesia.
 
 | Day | Date | Theme | Midday post hook | Evening post hook |
@@ -39,14 +39,15 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 - [ ] **Day 2 · Dec 3**: *Concepts:* config-driven provider swaps, Hinglish prompt design
   - [x] TTFT shootout: Groq vs Cerebras vs Gemini Flash → **Groq qwen3.8-27b, 220 ms** (D-005)
   - [x] Sarvam STT + Bulbul TTS wired in, swappable via config. TTS shootout on first audible sound → **Cartesia Dev default** (D-014)
-  - [ ] Roman vs Devanagari check for TTS input (D-008) ← carried to Day 5
-  - [ ] Hinglish persona prompt v2 from real conversations ← carried to Day 3 (identity leak, Devanagari English words, long replies)
+  - [x] Roman vs Devanagari check for TTS input (D-008) → **mixed script** (TTS → STT round trip: 98%)
+  - [x] Hinglish persona prompt v2 + `scripts/persona_check.py`: rule pass rate **60% → 100%**
 - [ ] **Day 3 · Dec 4**: *Concepts:* measuring latency honestly (p50/p95), VAD + turn detection, barge-in + cancellation
   - [x] Metrics observer → `logs/turns.jsonl` (+ providers per turn), `scripts/latency_report.py` (p50/p95 per stage, per session)
   - [x] Silero VAD + Smart Turn, interruptions on (with echo cancellation)
   - [ ] Barge-in latency measured (VAD start → output silence), 10/10 test
   - [ ] Quick endpointing fixes: Smart Turn fallback 3 s → ~1.2 s + end turn on final transcript ending in `?`/`।`
-  - [ ] Persona v2 · warm up Groq at startup · fix C-008 (saved reply truncated) · fix C-009 (`</think>` spoken)
+  - [x] Persona v2 (done in Day 2 catch-up)
+  - [ ] Warm up Groq at startup · fix C-008 (saved reply truncated) · fix C-009 (`</think>` spoken)
   - [ ] Global hotkey (start/stop/mute). Phase 1 exit check
 
 ## Phase 2 · Voice depth (Days 4–5): the differentiator
