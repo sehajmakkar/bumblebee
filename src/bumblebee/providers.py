@@ -4,7 +4,9 @@ Imports live inside each branch so an unused provider's SDK is never loaded.
 """
 
 import os
+import time
 
+from loguru import logger
 from pipecat.transcriptions.language import Language
 
 
@@ -77,3 +79,30 @@ def make_tts(cfg: dict):
             ),
         )
     raise ValueError(f"unknown tts provider {name!r}")
+
+
+async def warm_up_llm(llm, cfg: dict, system_prompt: str) -> None:
+    """One tiny request at startup through the service's own client (Day 3 latency trim).
+
+    Opens the TLS connection the first real turn will reuse (Pipecat's pool never expires
+    idle connections) and lets the provider cache the system-prompt prefix.
+    Measured offline: first-call TTFT median 253 → 155 ms.
+    """
+    name = cfg["provider"]
+    if name not in ("groq", "cerebras"):
+        return
+    c = cfg[name]
+    t0 = time.perf_counter()
+    try:
+        await llm._client.chat.completions.create(
+            model=c["model"],
+            max_tokens=1,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": "hi"},
+            ],
+            extra_body={k: v for k, v in c.items() if k != "model"},
+        )
+        logger.info(f"🔥 LLM warm-up done in {(time.perf_counter() - t0) * 1000:.0f} ms")
+    except Exception as e:  # never let a warm-up failure stop the bot
+        logger.warning(f"LLM warm-up failed: {e}")

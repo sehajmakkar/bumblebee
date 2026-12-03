@@ -33,7 +33,7 @@ from bumblebee.pipeline.echo_guard import (
 )
 from bumblebee.pipeline.input_recorder import InputRecorder
 from bumblebee.pipeline.think_filter import ThinkFilter
-from bumblebee.providers import make_llm, make_stt, make_tts
+from bumblebee.providers import make_llm, make_stt, make_tts, warm_up_llm
 
 PERSONA = (Path(__file__).parent / "prompts" / "persona.md").read_text()
 TURNS_LOG = ROOT / "logs" / "turns.jsonl"
@@ -143,7 +143,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             row = {"ts": time.time(), "providers": providers, **breakdown.model_dump(mode="json")}
             f.write(json.dumps(row) + "\n")
 
-    return PipelineWorker(
+    worker = PipelineWorker(
         pipeline,
         params=PipelineParams(
             audio_in_sample_rate=a["in_sample_rate"],
@@ -154,15 +154,19 @@ def build_task(cfg: dict) -> PipelineWorker:
         enable_rtvi=False,  # RTVI is a client/UI protocol; we have no client yet
         idle_timeout_secs=None,  # don't auto-quit when you go quiet
     )
+    worker.warm_up = lambda: warm_up_llm(llm, cfg["llm"], PERSONA)  # run at startup
+    return worker
 
 
 async def amain() -> None:
     cfg = load_config()
     task = build_task(cfg)
     logger.info("Bumblebee ready. Bolo! (Ctrl+C to quit)")
+    warm = asyncio.create_task(task.warm_up())  # overlaps with pipeline start-up
     runner = PipelineRunner(handle_sigint=True)
     await runner.add_workers(task)
     await runner.run()
+    warm.cancel()
 
 
 def run() -> None:
