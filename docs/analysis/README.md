@@ -12,3 +12,4 @@ Regenerate any table: `uv run python scripts/latency_report.py --md` (or `--last
 | Dec 3 21:02–21:12 | [Switch to Sarvam + Groq](2026-12-03-sarvam-groq-switch.md) | Sarvam · Groq qwen · Sarvam v3 · VPIO | **0.78 s** | 6× faster; TTS leading silence hidden in totals |
 | Dec 4 00:13 / 00:20 | [Voice tests](2026-12-04-voice-tests.md) | Sarvam · Groq qwen · bulbul v3 Kavya / v4-flash Rahul | 0.84 / 1.06 s | Smart Turn stalls 30% on Hindi; persona leaks ("मैं Qwen हूँ") |
 | Dec 4 (offline) | [TTS first audible sound](2026-12-04-tts-first-audible.md) | Cartesia Dev/Siya vs Sarvam Aayan/Kavya | 249 vs 351 ms (TTS only) | Cartesia ~100 ms faster to audible; all TTS have ~140 ms leading silence |
+| Dec 4 00:36 | [Cartesia live](2026-12-04-cartesia-live.md) | Sarvam STT · Groq qwen · **Cartesia Dev** · VPIO | **0.66 s** (≈0.85 s heard) | Fastest yet; Hindi questions still stall Smart Turn; stray "या" made a junk turn |
