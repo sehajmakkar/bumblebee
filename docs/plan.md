@@ -6,12 +6,12 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 ## Status at Day 3 (Thu Dec 4)
 | Day | Build tasks | Routine (devlog · concept notes · 2 posts) | Notes |
 |---|---|---|---|
-| 1 · Dec 2 | ✅ 4/4 | 🟡 devlog partial · ❌ notes · ❌ posts | voice loop landed a day early |
+| 1 · Dec 2 | ✅ 4/4 | ✅ devlog · 📝 notes 01–06 + 19 (your words pending) · ✅ 2 post drafts | voice loop landed a day early |
 | 2 · Dec 3 | 🟡 2/3 (Roman vs Devanagari check + persona v2 open) | ❌ devlog · ❌ notes · ❌ posts | most of the day went to unplanned AEC (VPIO) |
 | 3 · Dec 4 | 🟡 1.5/3 (report ✅, VAD/turn ✅, barge-in timing ❌, hotkey ❌) | ❌ | Cartesia switch: **p50 0.66 s logged / ≈ 0.85 s heard** |
 
 **Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture.
-**Debt to clear:** Day 1–3 devlogs + 6 X posts (`/wrap`), concept notes 01–09, D-008 (Roman vs Devanagari), persona v2.
+**Debt to clear:** Day 2–3 devlogs + 4 X posts, concept notes 07–09 (+ your own words for 01–06, 19), D-008 (Roman vs Devanagari), persona v2.
 **New issues from live runs (C-008, analysis records):** Smart Turn stalls on Hindi questions (10–30% of turns), stray sounds and backchannels starting junk turns, cold first LLM call (~0.7 s), the bot's saved reply truncated with Cartesia.
 
 | Day | Date | Theme | Midday post hook | Evening post hook |

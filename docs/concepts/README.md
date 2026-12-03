@@ -5,12 +5,12 @@ Each concept gets a crash lesson right before the code that uses it (see learnin
 
 | # | Concept | Day | Status |
 |---|---|---|---|
-| 01 | Audio basics: PCM, sample rate, bit depth, mono/stereo, frames/chunks | 1 · Dec 2 | ☐ |
-| 02 | Python asyncio: event loop, tasks, queues, cancellation | 1 · Dec 2 | ☐ |
-| 03 | WebSockets vs WebRTC, streaming vs batch, STT partial vs final | 1 · Dec 2 | ☐ |
-| 04 | LLM streaming: TTFT, tokens/sec | 2 · Dec 3 | ☐ |
-| 05 | TTS: text → acoustic tokens/mel → waveform, TTFB, chunking | 2 · Dec 3 | ☐ |
-| 06 | Pipecat: frames, processors, pipelines | 2 · Dec 3 | ☐ |
+| 01 | Audio basics: PCM, sample rate, bit depth, mono/stereo, frames/chunks | 1 · Dec 2 | 📝 notes written · your words pending |
+| 02 | Python asyncio: event loop, tasks, queues, cancellation | 1 · Dec 2 | 📝 notes written · your words pending |
+| 03 | WebSockets vs WebRTC, streaming vs batch, STT partial vs final | 1 · Dec 2 | 📝 notes written · your words pending |
+| 04 | LLM streaming: TTFT, tokens/sec | 2 · Dec 3 | 📝 notes written · your words pending |
+| 05 | TTS: text → acoustic tokens/mel → waveform, TTFB, chunking | 2 · Dec 3 | 📝 notes written · your words pending |
+| 06 | Pipecat: frames, processors, pipelines | 2 · Dec 3 | 📝 notes written · your words pending |
 | 07 | Measuring latency honestly: clocks, p50/p95 | 3 · Dec 4 | ☐ |
 | 08 | VAD and turn detection | 3 · Dec 4 | ☐ |
 | 09 | Barge-in and cancellation | 3 · Dec 4 | ☐ |
@@ -23,6 +23,6 @@ Each concept gets a crash lesson right before the code that uses it (see learnin
 | 16 | Wake word / keyword spotting (FAR/FRR) | 7 · Dec 8 | ☐ |
 | 17 | CDP and Playwright | 8 · Dec 9 | ☐ |
 | 18 | Evals: success rate, flakiness | 8 · Dec 9 | ☐ |
-| 19 | Echo cancellation (theory only, for interviews) | 9 · Dec 10 | ☐ |
+| 19 | Echo cancellation (AEC), built: Apple VPIO transport | 1 · Dec 2 (moved up) | 📝 notes written · your words pending |
 
 Stretch only: agent memory design.
