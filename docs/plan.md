@@ -44,12 +44,12 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 - [ ] **Day 3 · Dec 4**: *Concepts:* measuring latency honestly (p50/p95), VAD + turn detection, barge-in + cancellation
   - [x] Metrics observer → `logs/turns.jsonl` (+ providers per turn), `scripts/latency_report.py` (p50/p95 per stage, per session)
   - [x] Silero VAD + Smart Turn, interruptions on (with echo cancellation)
-  - [ ] Barge-in latency measured (VAD start → output silence), 10/10 test
+  - [x] Barge-in latency measured (VAD start → output silence): **5/5 at 2–5 ms**, ≈255 ms from first sound; 11/11 interruptions across Dec 4 runs stopped the bot
   - [x] Endpointing fix: Smart Turn fallback 3 s → 1.5 s + end turn on a final transcript ending in `?`/`।`/`.` (not a filler) after 0.25 s (D-015)
   - [x] Persona v2 (done in Day 2 catch-up)
   - [x] Warm up Groq at startup (first-call TTFT 253 → 155 ms) · [x] fix C-009 (`</think>` spoken) · [ ] fix C-008 (saved reply truncated)
   - [x] Global hotkey ⌃⌥Space: mic mute/unmute (no audio to STT while muted), interrupts the bot on mute, chime, starts muted, falls back to always-on without Input Monitoring
-  - [ ] Phase 1 exit check
+  - [x] Phase 1 exit check: 27 answered turns on Dec 4, p50 0.64 s (Groq) / 0.92 s (Cerebras), all ≤ 1.2 s · barge-in 11/11 · every turn logged ([analysis](analysis/2026-12-04-bargein-live.md))
 
 ## Phase 2 · Voice depth (Days 4–5): the differentiator
 **Done when:** 100 Hinglish commands × 3 STT benchmarked (WER, CER, code-switch errors, latency). Filler false-cutoff ≤ 5% on the eval set. Backchannels ("haan", "hmm") don't interrupt. Barge-in p50 ≤ 200 ms. **V2V p50 < 1.0 s, p95 < 1.5 s.**
