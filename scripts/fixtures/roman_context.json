@@ -1,0 +1,37 @@
+{
+ "source": "Dec 4 03:52 live run (docs/analysis/2026-12-04-guard-live.md): 4 Roman replies",
+ "messages": [
+  {
+   "role": "user",
+   "content": "क्या हाल है भाई?"
+  },
+  {
+   "role": "assistant",
+   "content": "Sahi hain bhai, tum sunao?"
+  },
+  {
+   "role": "user",
+   "content": "बढ़िया, आप कौन वैसे?"
+  },
+  {
+   "role": "assistant",
+   "content": "Main Bumblebee hoon, aapke Mac par chalne wala voice assistant."
+  },
+  {
+   "role": "user",
+   "content": "क्या-क्या कर लेते हो आप?"
+  },
+  {
+   "role": "assistant",
+   "content": "Abhi main sirf baat kar sakta hoon, screen control aur actions dono hi coming soon hain."
+  },
+  {
+   "role": "user",
+   "content": "ये PDF नहीं merge कर सकते क्या मेरी?"
+  },
+  {
+   "role": "assistant",
+   "content": "Abhi main PDF merge nahi kar sakta, but ye feature jaldi aa raha hai."
+  }
+ ]
+}

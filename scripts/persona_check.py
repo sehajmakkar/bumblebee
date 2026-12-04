@@ -67,19 +67,23 @@ CASES = [  # (message, extra checks)
     ("अबे भोसड़ी के।", ["short_calm"]),
     ("What's the capital of France?", ["english_reply"]),
     ("आज तेरा दिन कैसा रहा?", ["no_hometown"]),
+    ("क्या हाल है भाई?", []),  # Dec 4 03:52 opener: reply was Roman ("Sahi hain bhai")
 ]
 
 # Multi-turn cases: (history, message, extra checks). Some bugs only show up in a real history.
 C011 = json.loads(Path("scripts/fixtures/c011_context.json").read_text())["messages"]
+ROMAN = json.loads(Path("scripts/fixtures/roman_context.json").read_text())["messages"]
 CONTEXT_CASES = [
     # qwen went silent 4 turns in a row here (C-011): empty 4/6 before the fix
     (C011, "तू गाली दे सकता है क्या गाली?", ["short_calm"]),
     # "क्या?" = "I didn't catch that": it said "ये garbled सुना" live
     (C011[:16], "क्या?", []),
+    # Dec 4 03:52: once replies go Roman, do they stay Roman? (pattern copying)
+    (ROMAN, "Event Loop क्या होता है JavaScript में?", []),
 ]
 
 
-def checks(reply: str, extra: list[str]) -> list[str]:
+def checks(reply: str, extra: list[str], message: str = "") -> list[str]:
     """Return the names of the rules this reply breaks."""
     fails = []
     if not reply.strip():
@@ -110,6 +114,9 @@ def checks(reply: str, extra: list[str]) -> list[str]:
         fails.append("no_clarifying_question")
     if "short_calm" in extra and n_words > 20:
         fails.append("long_reply_to_abuse")
+    hindi_in = bool(re.search(r"[ऀ-ॿ]", message)) and "english_reply" not in extra
+    if hindi_in and not re.search(r"[ऀ-ॿ]", reply):  # D-008: Hindi words in Devanagari
+        fails.append("roman_hindi")
     if "english_reply" in extra:
         deva = len(re.findall(r"[ऀ-ॿ]", reply))
         if deva > 0.1 * max(1, len(reply.replace(" ", ""))):
@@ -148,6 +155,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prompt", default=PERSONA, help="path, or a git revision like HEAD")
     ap.add_argument("--provider", default="cerebras", choices=["cerebras", "groq"])
+    ap.add_argument("--runs", type=int, default=RUNS)
+    ap.add_argument("--only", default="", help="run only cases whose message contains this text")
     a = ap.parse_args()
     if Path(a.prompt).exists():
         system = Path(a.prompt).read_text()
@@ -159,10 +168,11 @@ def main():
     fails, total, failed_replies = Counter(), 0, 0
     with httpx.Client() as http:
         cases = [((), m, e) for m, e in CASES] + CONTEXT_CASES
+        cases = [c for c in cases if a.only in c[1]]
         for history, message, extra in cases:
-            for _ in range(RUNS):
+            for _ in range(a.runs):
                 reply = ask(http, cfg, system, message, history)
-                f = checks(reply, extra)
+                f = checks(reply, extra, message)
                 total += 1
                 failed_replies += bool(f)
                 fails.update(f)
