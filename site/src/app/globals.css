@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f6f2e8;
+  --color-paper-2: #efe9db;
+  --color-ink: #141311;
+  --color-ink-2: #2a2824;
+  --color-muted: #8c8579;
+  --color-line: #e3dccb;
+  --color-honey: #ffc83d;
+  --color-honey-2: #ffe08a;
+  --color-honey-deep: #f2a900;
+}
+
+@theme inline {
+  --font-display: var(--nf-display), "Inter Tight", system-ui, sans-serif;
+  --font-sans: var(--nf-body), system-ui, sans-serif;
+  --font-serif: var(--nf-serif), Georgia, serif;
+  --font-mono: var(--nf-mono), ui-monospace, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: var(--color-honey);
+  color: var(--color-ink);
+}
+
+/* Hand-drawn marker behind a word: an uneven blob, slightly tilted, like the reference. */
+.marker {
+  position: relative;
+  isolation: isolate;
+}
+.marker::before {
+  content: "";
+  position: absolute;
+  inset: 0.12em -0.18em 0.02em -0.22em;
+  z-index: -1;
+  background: var(--color-honey);
+  border-radius: 0.55em 0.35em 0.6em 0.3em / 0.6em 0.5em 0.45em 0.55em;
+  transform: rotate(-1.2deg) skewX(-6deg);
+}
+
+/* Perforated postage-stamp edge. */
+.stamp {
+  --hole: 7px;
+  --step: 18px;
+  -webkit-mask:
+    radial-gradient(circle var(--hole) at 50% 0, #0000 98%, #000) 50% calc(var(--hole) * -0) / var(--step) 51% repeat-x,
+    radial-gradient(circle var(--hole) at 50% 100%, #0000 98%, #000) 50% 100% / var(--step) 51% repeat-x;
+  mask:
+    radial-gradient(circle var(--hole) at 50% 0, #0000 98%, #000) top / var(--step) 51% repeat-x,
+    radial-gradient(circle var(--hole) at 50% 100%, #0000 98%, #000) bottom / var(--step) 51% repeat-x;
+}
+.stamp-x {
+  --hole: 7px;
+  --step: 18px;
+  -webkit-mask:
+    radial-gradient(circle var(--hole) at 0 50%, #0000 98%, #000) left / 51% var(--step) repeat-y,
+    radial-gradient(circle var(--hole) at 100% 50%, #0000 98%, #000) right / 51% var(--step) repeat-y;
+  mask:
+    radial-gradient(circle var(--hole) at 0 50%, #0000 98%, #000) left / 51% var(--step) repeat-y,
+    radial-gradient(circle var(--hole) at 100% 50%, #0000 98%, #000) right / 51% var(--step) repeat-y;
+}
+
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+}
+
+@keyframes bars {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
+}
