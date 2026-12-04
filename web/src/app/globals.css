@@ -1,68 +1,50 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f3efe6;
-  --color-paper-2: #ebe5d8;
-  --color-card: #fbf9f4;
-  --color-ink: #16140f;
-  --color-ink-2: #59544a;
-  --color-ink-3: #8a8478;
-  --color-line: rgb(22 20 15 / 0.12);
-  --color-signal: #ff4b1f;
-  --color-signal-soft: #ffe1d6;
-  --color-night: #141310;
-  --color-night-2: #1e1c18;
+  --color-film: #07060a;
+  --color-dawn: #ffd9b0;
+  --color-ember: #ff8a3d;
+  --color-mute: rgb(255 244 230 / 0.62);
+  --color-faint: rgb(255 244 230 / 0.38);
 
-  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-serif: var(--font-instrument), var(--font-tiro), Georgia, serif;
-  --font-deva: var(--font-tiro), var(--font-instrument), serif;
-
-  --animate-blink: blink 4.5s infinite;
-  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
-}
-
-@keyframes blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  95% { transform: scaleY(0.1); }
-}
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.8); }
+  --font-display: var(--font-doto), ui-monospace, monospace;
+  --font-mono: var(--font-martian), ui-monospace, monospace;
+  --font-sans: var(--font-isans), ui-sans-serif, system-ui, sans-serif;
+  --font-deva: var(--font-anek), var(--font-isans), sans-serif;
 }
 
 html {
-  scroll-behavior: smooth;
-  scroll-padding-top: 5rem;
+  background: var(--color-film);
+  color: #fff4e6;
 }
 
 body {
-  background: var(--color-paper);
-  color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: var(--color-signal);
-  color: white;
+  background: var(--color-ember);
+  color: #07060a;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-signal);
-  outline-offset: 3px;
+  outline: 1px solid var(--color-dawn);
+  outline-offset: 4px;
 }
 
-/* Faint paper grain so large flat areas don't look plastic. */
-.grain {
-  background-image: radial-gradient(rgb(22 20 15 / 0.05) 1px, transparent 1px);
-  background-size: 4px 4px;
+/* Subtitles: soft cinema shadow so they read over any frame. */
+.subtitle {
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.9), 0 0 24px rgb(0 0 0 / 0.6);
+}
+
+.glow {
+  text-shadow: 0 0 40px rgb(255 190 140 / 0.35), 0 0 2px rgb(0 0 0 / 0.6);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

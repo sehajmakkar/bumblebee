@@ -1,47 +1,33 @@
-# Waitlist page: product and design brief
+# Waitlist page: concept and workflow (v2)
 
-A fresh start (Dec 4). Nothing from the old `site/` or `landing/` was kept.
+v1 was a template: cream paper, serif headline, cards in a grid, the same moves as every AI-startup page. It's been thrown away. Its copy and product thinking carry over; its look doesn't.
 
-## The product in one line
-A voice assistant for your Mac that you talk to in Hinglish. It answers out loud in under a second, does the clicking for you, and goes by **whatever name, wake word and mascot you give it**.
+## The concept: a short film, not a landing page
+The whole page is one cinematic shot: **a landscape at dusk drawn entirely in characters**, full screen, alive. Scrolling is time passing: dusk, blue hour, night. The words sit on top of the film like title cards and subtitles.
 
-## Product mindset (what the page has to get across)
-1. **It's yours, not ours.** The assistant has no fixed name. You name it, pick its mascot and its voice, and that name is the wake word. The brand name sits in the background; on the page, the visitor's chosen name takes over (hero demo, success message).
-2. **Voice + computer use, together.** Three modes, one voice: **Talk** (ask anything), **Do** (it acts on your Mac), **Dictate** (Hinglish into any text field).
-3. **Talks the way you talk.** Hinglish both ways. It waits through "matlab…", "woh…", "haan toh…". You can cut it off mid-sentence.
-4. **Asks before it acts.** Anything that sends, deletes, buys or posts needs a spoken yes. Silence = no. It never types passwords or OTPs. Text on screen is never treated as an instruction.
-5. **Proof, not hype.** Only measured numbers, each with how it was measured. Features that aren't built yet are labelled *in build*.
+The idea underneath: **this product turns your voice into text and action**. So the art is made of letters, and when the assistant listens, the sound literally becomes letters: a waveform rolls across the horizon and the glyphs it passes turn into Hinglish (Devanagari + Latin).
 
-## Visual direction
-- **Not bumblebee.** No yellow-and-black: the product won't be called Bumblebee.
-- **Warm paper + ink + one signal colour.** Paper `#F3EFE6`, ink `#16140F`, signal vermilion `#FF4B1F` (the "it's listening" colour: waveform, live dot, accents). One dark ink section for the voice numbers.
-- **Type:** Instrument Serif for display (italic = the spoken voice), Geist for UI and body, Geist Mono for numbers and logs, Tiro Devanagari Hindi for any Devanagari.
-- **Mascots carry the colour.** Each mascot has its own hue (vermilion, cobalt, leaf, plum). The page itself stays quiet.
-- **Motion with a purpose:** the transcript types in like speech, the mascot's mouth moves while it talks, and a pause shows "still listening". Respects `prefers-reduced-motion`.
+## Signature moments
+1. **Title card:** "Bas bolo." over the ASCII dusk. The sun breathes, the clouds drift, the grass moves. The mouse tilts the camera a little.
+2. **Subtitles:** the demo conversation plays as film subtitles in the lower third (Hinglish line, small English translation under it). No chat bubbles, no app mockup.
+3. **Your name in the sky:** type a name for your assistant and it's written into the ASCII sky, glyph by glyph. That name becomes its wake word.
+4. **Voice:** the waveform across the horizon is the assistant listening and speaking. The latency numbers appear as film-style captions.
+5. **Credits:** the page ends at night, stars out, with a credits roll: the real stack (voice, brain, speech) and the build days, then the waitlist field.
 
-## References studied (Chrome, Dec 4)
-| Reference | What we took | What we avoided |
-|---|---|---|
-| Wispr Flow | serif + italic headline, a product moment instead of a screenshot | the cream + deep-green palette (too close) |
-| Voicenotes (via Screenrove) | quiet single column, black pill CTAs, one accent | stock illustration hero |
-| Sesame | restraint, short copy | photo-led hero (we have no photos) |
-| Superwhisper | "Just speak." brevity → our "Bas bolo." | dark gradient night sky |
-| ElevenLabs (via Screenrove) | colour reserved for voices/characters, greys elsewhere | studio-app density |
-| 21st.dev waitlist category | email + one button, success state in place | gradient blobs, fake avatars and "2,000 people joined" counters |
+## Art direction
+- **Medium:** a WebGL shader draws a procedural scene (sky, sun, clouds, three mountain ridges, a grass field, stars), then converts it to characters in the same pass: each cell takes the scene's colour and brightness and picks a glyph from a ramp. Real-time, 60 fps, no images or video to load.
+- **Glyph ramps:** Latin ` .·:-=+*#%@` for the land; Devanagari `ं । क ग ह ब ध ॐ` where the voice wave passes and inside the user's name.
+- **Palette = time of day:** dusk (ember orange, rose, deep violet) → blue hour (indigo, cyan haze) → night (ink blue, white stars). No brand colour; the light is the colour.
+- **Type:** Doto (dot-matrix) for the big title cards, so the type is made of the same grid as the art. Martian Mono for labels and credits. Instrument Sans for subtitles and short body copy. Anek Devanagari for Hindi.
+- **Cinema details:** letterbox bars that open on load, film grain, a vignette, slow easing (nothing snaps), subtitles with a soft shadow.
+- **Restraint:** one sentence per screen. No cards, no icon grids, no "features" section.
 
-## Sections
-1. Nav: mark, links, Join waitlist
-2. Hero: "Bas bolo." + waitlist form + a live session demo (Hinglish → reply → action on the Mac)
-3. Talk · Do · Dictate
-4. Make it yours: name, mascot, voice; live preview (this state drives the whole page)
-5. Voice that keeps up (dark): measured latency, barge-in, filler endpointing (in build)
-6. Hands on your Mac: what it sees, how it acts (native → Accessibility → browser → vision), the six launch tasks
-7. Asks before it acts: confirm card + rules
-8. Built in public: day-by-day log with real numbers
-9. FAQ
-10. Final CTA + footer
+## Workflow (what changed)
+1. **Concept before sections.** One idea, written down, before any layout.
+2. **Build the signature visual first** (the shader hero) and get a yes on it before anything else.
+3. **Then the scenes**, one at a time, each checked in the browser at desktop and mobile.
+4. **References for craft, not layout:** 21st.dev ASCII Art category (dithered landscapes, ASCII portraits), Ghostty's animated ASCII ghost, ertdfgcvb's ASCII playground. The landscape is procedural and ours, not copied from any of them.
+5. Performance budget: the shader holds 60 fps on an M-series Mac. It drops to 30 fps on weak GPUs and shows a still frame with `prefers-reduced-motion`.
 
-## Open decisions
-- Brand name: `src/config/site.ts` → `brand.name` (placeholder for now)
-- Waitlist storage: local `.data/waitlist.jsonl` in dev; swap for a real store before deploying (Vercel's filesystem is read-only)
-- 21st.dev components: the 21st MCP isn't connected in this session; components are hand-built in the same shadcn/Tailwind style and can be swapped for registry components later
+## Kept from v1
+The product thinking: it's yours (name, mascot, voice), Talk · Do · Dictate, Hinglish both ways, asks before it acts, measured numbers only. Copy and numbers live in `src/config/site.ts`.

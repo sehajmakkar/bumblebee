@@ -1,26 +1,18 @@
 import { AssistantProvider } from "@/components/assistant-provider";
-import { BuildLog, Faq, FinalCta, Footer } from "@/components/sections/closing";
-import { Hero, Modes, Nav } from "@/components/sections/hero";
-import { Mac, Safety } from "@/components/sections/mac";
-import { MakeItYours } from "@/components/sections/make-it-yours";
-import { Voice } from "@/components/sections/voice";
+import { AsciiFilm } from "@/components/film/ascii-film";
+import { JoinScene, NameScene, TitleScene } from "@/components/film/scenes";
 
+// v2 prototype: the signature visual + three scenes. The rest of the story
+// (voice numbers, hands on your Mac, safety, credits) comes after sign-off.
 export default function Home() {
   return (
     <AssistantProvider>
-      <Nav />
+      <AsciiFilm />
       <main>
-        <Hero />
-        <Modes />
-        <MakeItYours />
-        <Voice />
-        <Mac />
-        <Safety />
-        <BuildLog />
-        <Faq />
-        <FinalCta />
+        <TitleScene />
+        <NameScene />
+        <JoinScene />
       </main>
-      <Footer />
     </AssistantProvider>
   );
 }
