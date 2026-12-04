@@ -33,6 +33,9 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B", "ASYNC"]
 
 [dependency-groups]
+bench = [
+    "mlx-whisper>=0.4.3",
+]
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
