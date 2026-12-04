@@ -34,7 +34,12 @@ Probe (`ratelimit_probe.py`, one Groq call each, same persona, this run's histor
 - **Filler hold:** "…Chrome खोलोगे। और" and "…अगर सोचें कि जैसे" waited ~2.7 s, then answered; not a cut-off.
 - **Persona slips:** one full-English reply ("Yes, I know about X…"); "who made you" answered with the same line 3 times; spelling slips ("बेस्स", "काहानी", "appel").
 
+## What we changed (D-024)
+- History capped at 16 messages; no SDK retries; a 429 turn goes to Cerebras; Groq is skipped until its retry-after passes. Offline: Groq 357 ms, Cerebras fallback 422–439 ms warm (1,344 ms cold, so it's warmed at startup). Tests: trim rule + fake 429 → fallback → Groq skipped.
+- Not yet measured live. **Before:** LLM p95 5,383 ms over 21 turns. After: run 20+ turns and compare p95; count `🔁` lines.
+- Open question: the 429's exact limit wasn't logged (SDK swallowed it). Groq also caps output at 1,000 tokens/min with 400 reserved per request, so 3 turns/min can trip OTPM even with short history. The `🔁` line now names TPM vs OTPM.
+
 ## What next
-1. History window (last ~8 exchanges) so each request stays ~1,100 tokens, plus fail fast on 429 (no silent 5 s retry) with a fallback. Measure LLM p95 over a 25-turn run before and after.
+1. Live re-run with D-024 (above).
 2. Backchannels on the VAD path: pause output on VAD start and resume if the transcript is a backchannel, instead of flushing (a "false interruption" resume).
 3. Persona: creator line, never reply fully in English unless asked.
