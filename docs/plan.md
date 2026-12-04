@@ -9,11 +9,11 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 | 1 · Dec 2 | ✅ 4/4 | ✅ devlog · 📝 notes 01–06 + 19 (your words pending) · ✅ 2 post drafts | voice loop landed a day early |
 | 2 · Dec 3 | ✅ 4/4 (D-008 mixed script + persona v2 done in Dec 4 catch-up) | ✅ devlog · ✅ 2 post drafts · notes: 04–06 + 19 already written | most of the day went to unplanned AEC (VPIO) |
 | 3 · Dec 4 | ✅ 6/6, Phase 1 exit passed | ✅ devlog · 📝 notes 07–09 (your words pending) · 🟡 evening post only (midday skipped) | **p50 0.64 s** (Groq) · barge-in **5 ms** VAD→silence · 0 silent turns |
-| 4 · Dec 5 | 🟡 0/3 STT-bench tasks yet; pulled forward from Day 5: interrupted-reply history fix (C-015 ✅), Gemini live test, persona v5 length rules | – | **p50 0.68 s / p95 0.76 s** (Groq, 15 turns) · 0/15 collapsed or Roman after the fix |
+| 4 · Dec 5 | 🟡 STT bench code ✅ (capture, normalizer + metrics, runner, blind review; clips + refs pending, D-023); pulled forward from Day 5: history fix (C-015 ✅), persona v5, backchannel filter (D-020), filler hold (D-021), script filter (D-022). **Needs a live test** | – | **p50 0.68 s / p95 0.76 s** (Groq, 15 turns) · 0/15 collapsed or Roman after the fix |
 
 **Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture.
 **Debt to clear:** your own words for concept notes 01–09 + 19.
-**Open from live runs (for Day 5):** backchannels ("हाँ", "अच्छा", "जी") interrupt the bot via the transcript ~1 s late; "और" alone ends a turn; a transcript-ended turn cut in while the user kept talking (02:10); other scripts leak into replies (Bengali, Korean, Cyrillic); occasional Groq TTFT spikes (3–5 s); Groq free-tier limits (C-012). ~~Interrupted-reply fragments pollute the history~~ fixed Day 4 (C-015).
+**Open from live runs (for Day 5):** ~~backchannels interrupt via the transcript~~ built (D-020), ~~"और" alone ends a turn~~ built (D-021), ~~other scripts leak into replies~~ built (D-022): all three untested live; a transcript-ended turn cut in while the user kept talking (02:10); occasional Groq TTFT spikes (3–5 s); Groq free-tier limits (C-012). ~~Interrupted-reply fragments pollute the history~~ fixed Day 4 (C-015).
 
 | Day | Date | Theme | Midday post hook | Evening post hook |
 |---|---|---|---|---|
@@ -56,12 +56,12 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 **Done when:** 100 Hinglish commands × 3 STT benchmarked (WER, CER, code-switch errors, latency). Filler false-cutoff ≤ 5% on the eval set. Backchannels ("haan", "hmm") don't interrupt. Barge-in p50 ≤ 200 ms. **V2V p50 < 1.0 s, p95 < 1.5 s.**
 
 - [ ] **Day 4 · Dec 5**: *Concepts:* WER/CER + Hinglish normalization + code-switch errors, how Whisper works, and why code-switching is hard
-  - [ ] 100-command set across 6 categories + recorder CLI, then record it (~1 hour)
-  - [ ] Reference transcripts to a written convention, plus a normalizer
-  - [ ] STT bench runner: Sarvam, Deepgram, Whisper (mlx, local) → results table
+  - [x] ~~100-command set + recorder~~ replaced by capture during normal use (D-023); clips pending
+  - [x] Normalizer + metrics (`stt_metrics.py`); references via blind review (`run.py review`)
+  - [x] STT bench runner: Sarvam, Deepgram, Whisper (mlx, local) → results table (numbers pending clips)
 - [ ] **Day 5 · Dec 6**: *Concept:* endpointing (silence vs semantic vs prosody), and the latency/cut-off trade-off
   - [ ] Endpointing eval set: 30 filler-pause clips + 30 complete turns, with a false-cutoff vs delay curve
-  - [ ] Hinglish filler-aware turn logic (transcript tail: "matlab", "woh", "toh", "ki", "aur"…) + backchannel filter
+  - [x] Hinglish filler-aware turn logic + backchannel filter (built Day 4, D-020/D-021; live test pending)
   - [ ] Latency trims (pre-warmed connections, first-clause chunking), re-measure V2V. Phase 2 exit
 
 ## Phase 3 · Context (Day 6)

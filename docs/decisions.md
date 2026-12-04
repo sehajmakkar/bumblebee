@@ -153,3 +153,23 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Context:** "one sentence, two at most, < 25 words" made explanations feel clipped ("एक-एक line क्यों बोल रहे हो?"); replay showed it was the persona, not history (~2 sentences with or without history).
 - **Chosen:** one line for small talk, 2–3 short sentences for explain questions, 4–5 (< 90 words) for "detail"/"समझाओ", "और" = continue. Cap 256 cut 3/3 "detail" answers mid-sentence → 400 (still under Groq's 1,000 output tokens/min).
 - **Measured:** detail 4/4 complete (98 words, max 244 tokens); explain 69 words median (overshoots "< 50"). Check live.
+
+### D-020 · Backchannels: filter transcript-started turns only; VAD barge-in stays (Day 4)
+- **Context:** "हाँ", "अच्छा", "जी" said while the bot talks arrive as a transcript ~1 s later and start a user turn, which interrupts the bot mid-sentence.
+- **Options:** (a) hold *every* barge-in until STT says it isn't a backchannel: barge-in goes from 5 ms to ~1 s, breaking the ≤ 200 ms target; (b) **filter only transcript-started turns**: when the bot is speaking and the transcript is ≤ 4 words, all backchannels (`backchannel.py`), drop it and reset the aggregation; (c) a classifier: no data yet.
+- **Chosen:** (b). `[VADUserTurnStartStrategy(), BackchannelUserTurnStartStrategy()]`, behind `[turn] backchannel_filter`.
+- **Trade-off, said plainly:** a loud backchannel that VAD catches (≥ its start threshold) still interrupts. VPIO echo cancellation plus VAD's start delay make quiet "हम्म" mostly invisible to VAD, so the transcript path was the main leak. Measure the live rate before going further.
+
+### D-021 · Turns ending on a filler wait 1 s more (Day 4)
+- **Context:** "और" or "मतलब" at the end of a turn was taken as a complete turn, cutting the user off mid-thought.
+- **Chosen:** `HinglishTurnStopStrategy` holds once for `filler_hold_secs = 1.0` when the transcript's last word is a filler and doesn't end in "?". Any new speech cancels the hold; if the user stays silent, the turn ends 1 s late. Cost: +1 s only on filler-ending turns, 0 on the rest.
+- **Also:** the danda "।" sat inside the `[\wऀ-ॿ]` word regex, so "और।" and "अच्छा।" never matched. Fixed in the turn, echo and backchannel code with a regression test.
+
+### D-022 · Script filter on LLM output: only Latin + Devanagari reach the TTS (Day 4)
+- **Context:** qwen occasionally leaks Bengali, Korean or Cyrillic tokens; Cartesia reads them out as noise.
+- **Chosen:** `ScriptFilter` after `ThinkFilter` strips characters outside Latin, Devanagari, punctuation and currency, drops tokens that were entirely foreign, and logs `🔤` with the count. Cheap (a regex per token) and deterministic; the persona already asks for Devanagari/English, so this is the backstop, not the fix.
+
+### D-023 · STT benchmark from clips of real use, blind review (Day 4)
+- **Context:** the plan was 100 scripted commands recorded in a ~1 h session. No time for that, and read-aloud scripts sound cleaner than real use.
+- **Chosen:** `BUMBLEBEE_CAPTURE=1` saves each VAD segment (the exact 16 kHz audio the STT heard after VPIO, +0.4 s pre-roll, +0.15 s tail) while you use Bumblebee normally. `bench/stt/run.py transcribe` runs Sarvam saaras:v4 codemix, Deepgram nova-3 multi and Whisper large-v3-turbo (mlx, local, language="hi") and caches the results. `review` plays each clip and shows the transcripts **shuffled and unlabelled** so you pick or fix the reference without knowing which provider wrote it. `score` reports WER, CER, phonetic WER, script errors, EN/HI error and switch-point error, plus batch latency p50/p95.
+- **Trade-offs:** references are made by correcting a hypothesis (anchoring bias; the blind shuffle limits it); the clips are not balanced across the 6 command categories; latency is the batch round trip, not streaming time-to-final (live STT time stays in `turns.jsonl`). Audio and references stay local (gitignored); only aggregate tables go to `bench/stt/results/`.
