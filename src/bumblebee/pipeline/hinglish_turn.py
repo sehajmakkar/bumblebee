@@ -8,6 +8,11 @@ Fix: keep Smart Turn as the main judge, but when it says INCOMPLETE and the *fin
 transcript clearly ends a sentence (? । . !) and the last word isn't a filler
 ("मतलब", "तो", "और", "matlab", "um"…), end the turn after a short grace period, unless
 the user starts speaking again. Smart Turn's own fallback is also shortened (config).
+
+The other direction (Dec 5 02:25): Smart Turn said COMPLETE on a bare "और" and the bot
+answered while the user was still thinking. So when the turn would end on a trailing filler
+("और", "मतलब", "तो"…), hold it for `filler_hold_secs`: if the user speaks again the turn
+continues; if not, it ends anyway (then "और" alone means "go on").
 """
 
 import asyncio
@@ -54,7 +59,17 @@ FILLERS = {
     "basically",
 }
 _END = re.compile(r"[?।.!]\s*$")
-_WORD = re.compile(r"[\wऀ-ॿ]+")
+# Letters + Devanagari signs, but not the danda "।" / "॥" (U+0964–5): "और।" must read as "और"
+WORD = re.compile(r"[\w\u0900-\u0963\u0966-\u097F]+")
+
+
+def trails_off(text: str) -> bool:
+    """True if the transcript ends on a filler ("अच्छा और", "मतलब वो…"), not a question."""
+    text = text.strip()
+    if not text or text.endswith("?"):
+        return False
+    words = WORD.findall(text.lower())
+    return bool(words) and words[-1] in FILLERS
 
 
 def sounds_finished(text: str) -> bool:
@@ -64,15 +79,34 @@ def sounds_finished(text: str) -> bool:
         return False
     if text.endswith("?"):  # "Quant तो?", "है ना?": a question tag, not a trail-off
         return True
-    words = _WORD.findall(text.lower())
+    words = WORD.findall(text.lower())
     return bool(words) and words[-1] not in FILLERS
 
 
 class HinglishTurnStopStrategy(TurnAnalyzerUserTurnStopStrategy):
-    def __init__(self, *, grace_secs: float = 0.25, **kwargs):
+    def __init__(self, *, grace_secs: float = 0.25, filler_hold_secs: float = 1.0, **kwargs):
         super().__init__(**kwargs)
         self._grace_secs = grace_secs
         self._grace: asyncio.Task | None = None
+        self._hold_secs = filler_hold_secs
+        self._hold: asyncio.Task | None = None
+        self._held = False  # one hold per stretch of silence
+
+    async def report_user_turn_stopped(self, **kwargs):
+        if self._hold_secs > 0 and not self._held and trails_off(self._text):
+            self._held = True
+            logger.info(f"⏸️ trailing filler, holding the turn {self._hold_secs}s: {self._text!r}")
+            self._hold = asyncio.create_task(self._end_after_hold(kwargs))
+            return
+        await super().report_user_turn_stopped(**kwargs)
+
+    async def _end_after_hold(self, kwargs: dict):
+        try:
+            await asyncio.sleep(self._hold_secs)
+        except asyncio.CancelledError:
+            return
+        if self._turn_complete:  # VAD start in the meantime would have cleared it
+            await super().report_user_turn_stopped(**kwargs)
 
     async def process_frame(self, frame):
         if isinstance(frame, VADUserStartedSpeakingFrame):
@@ -99,9 +133,11 @@ class HinglishTurnStopStrategy(TurnAnalyzerUserTurnStopStrategy):
         await self._maybe_report_user_turn_stopped()
 
     def _cancel_grace(self):
-        if self._grace and not self._grace.done():
-            self._grace.cancel()
-        self._grace = None
+        for task in (self._grace, self._hold):
+            if task and not task.done():
+                task.cancel()
+        self._grace = self._hold = None
+        self._held = False
 
     async def _reset(self):
         self._cancel_grace()

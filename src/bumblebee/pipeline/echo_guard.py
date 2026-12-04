@@ -37,7 +37,7 @@ from pipecat.turns.user_start.base_user_turn_start_strategy import BaseUserTurnS
 # ---------------------------------------------------------------- phonetic matching
 
 # \w alone misses Devanagari vowel signs (ा ि ी…), so the Devanagari block is included explicitly.
-_WORD = re.compile(r"[\wऀ-ॿ]+")
+_WORD = re.compile(r"[\w\u0900-\u0963\u0966-\u097F]+")  # no danda (see hinglish_turn.WORD)
 
 _CONSONANTS = dict(
     zip(

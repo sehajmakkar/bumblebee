@@ -1,8 +1,10 @@
 """sounds_finished: transcripts from real runs where Smart Turn stalled, and filler trail-offs."""
 
+import asyncio
+
 import pytest
 
-from bumblebee.pipeline.hinglish_turn import sounds_finished
+from bumblebee.pipeline.hinglish_turn import HinglishTurnStopStrategy, sounds_finished, trails_off
 
 
 @pytest.mark.parametrize(
@@ -27,8 +29,75 @@ def test_finished_turns(text):
         "हाँ तो मतलब.",  # STT added a period, but it trails off on a filler
         "और इसमें जो है ना, तो.",
         "matlab, so.",
+        "अच्छा और।",  # danda glued to the filler: the regex used to read "और।" as a word
         "",
     ],
 )
 def test_trailing_off_is_not_finished(text):
     assert not sounds_finished(text)
+
+
+# --- filler hold: a turn ending on "और" waits for more speech -----------------------------
+
+
+class _StubAnalyzer:
+    params = None
+
+    def set_sample_rate(self, _rate): ...
+
+
+def _strategy(hold: float) -> tuple[HinglishTurnStopStrategy, list[float]]:
+    s = HinglishTurnStopStrategy(turn_analyzer=_StubAnalyzer(), filler_hold_secs=hold)
+    stops: list[float] = []
+
+    async def stopped(_s, *args, **kwargs):
+        stops.append(asyncio.get_running_loop().time())
+
+    s.add_event_handler("on_user_turn_stopped", stopped)
+    return s, stops
+
+
+@pytest.mark.parametrize("text", ["और", "अच्छा और।", "मतलब वो", "so"])
+def test_trails_off(text):
+    assert trails_off(text)
+
+
+@pytest.mark.parametrize("text", ["ठीक है।", "और क्या?", "Python में क्या फर्क है?", ""])
+def test_does_not_trail_off(text):
+    assert not trails_off(text)
+
+
+def test_filler_turn_is_held_then_ends():
+    async def go():
+        s, stops = _strategy(0.05)
+        s._text, s._turn_complete = "और", True
+        t0 = asyncio.get_running_loop().time()
+        await s.report_user_turn_stopped()
+        assert stops == []  # held
+        await asyncio.sleep(0.1)
+        assert len(stops) == 1 and stops[0] - t0 >= 0.05  # …then ends anyway
+
+    asyncio.run(go())
+
+
+def test_speaking_again_cancels_the_hold():
+    async def go():
+        s, stops = _strategy(0.05)
+        s._text, s._turn_complete = "मतलब वो", True
+        await s.report_user_turn_stopped()
+        s._cancel_grace()  # what a VADUserStartedSpeakingFrame does first
+        s._turn_complete = False
+        await asyncio.sleep(0.1)
+        assert stops == []
+
+    asyncio.run(go())
+
+
+def test_finished_sentence_is_not_held():
+    async def go():
+        s, stops = _strategy(1.0)
+        s._text, s._turn_complete = "ठीक है, bye.", True
+        await s.report_user_turn_stopped()
+        assert len(stops) == 1
+
+    asyncio.run(go())

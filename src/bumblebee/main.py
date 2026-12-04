@@ -25,10 +25,12 @@ from pipecat.processors.aggregators.llm_response_universal import (
 )
 from pipecat.transports.base_transport import TransportParams
 from pipecat.transports.local.audio import LocalAudioTransport, LocalAudioTransportParams
+from pipecat.turns.user_start.vad_user_turn_start_strategy import VADUserTurnStartStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.config import ROOT, load_config
 from bumblebee.hotkey import setup_hotkey
+from bumblebee.pipeline.backchannel import BackchannelUserTurnStartStrategy
 from bumblebee.pipeline.bargein_meter import BargeInMeter
 from bumblebee.pipeline.echo_guard import (
     BotSpeech,
@@ -98,6 +100,11 @@ def build_task(cfg: dict) -> PipelineWorker:
     speech = BotSpeech()
     e = cfg["echo_guard"]
     start = None
+    if cfg["turn"].get("backchannel_filter", False):
+        # VAD start stays instant (5 ms barge-in); the transcript-based start (Pipecat's
+        # TranscriptionUserTurnStartStrategy) is swapped for one that ignores "हाँ"/"अच्छा"/"जी"
+        # while the bot speaks (backchannel.py).
+        start = [VADUserTurnStartStrategy(), BackchannelUserTurnStartStrategy()]
     if guard_on:
         start = [
             EchoGuardUserTurnStartStrategy(
@@ -115,6 +122,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             params=SmartTurnParams(stop_secs=t["smart_turn_fallback_secs"])
         ),
         grace_secs=t["transcript_grace_secs"],
+        filler_hold_secs=t.get("filler_hold_secs", 0.0),
     )
     context = LLMContext()
     aggregators = LLMContextAggregatorPair(
