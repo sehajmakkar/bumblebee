@@ -31,7 +31,8 @@ Newest first. Mark resolved entries with ✅.
 ### C-015 · Replies end mid-word ("Fort" for "Forty") after barge-in fragments pile up (Day 3) [open]
 - **Symptom:** Dec 4 23:20: asked for 40 in English, the bot said "Fort" and stopped. You heard it as the bot "eating" English words.
 - **Root cause:** the LLM's whole output was "Fort": its stream ended 2 ms after the first token, and the TTS spoke exactly that. Replaying on Cerebras: logged history → 2/4 replies cut mid-word ("fort", "Che"); no history → 0/4. The history opens with a barge-in fragment ("बताओ,") and then one-word replies, and qwen-3.8-27b copies that shape: its turns end abruptly. Same family as C-011 (empty) and C-013 (Roman).
-- **Fix (planned, Day 5):** test a history clean-up (drop tiny assistant fragments, merge back-to-back user turns) and a stronger model on the saved replay contexts.
+- **Update (23:47 Groq / 23:49 Cerebras):** same spiral live on both providers, starting right after the first barge-in ("मैं सिर्फ Bumblebee" → "मैं B" → "त"). `scripts/spiral_check.py` on that context: qwen with fragments as saved **5/5** collapsed, with the full LLM text **0/5**, with fragments dropped 3/5; Gemini 3.5 flash-lite **0/15** in all three.
+- **Fix (candidates):** save the full LLM text for interrupted replies, or move to a stronger live model if its V2V stays < 1 s.
 - **Lesson:** "store only what was heard" is right for honesty, but the fragments become few-shot examples. What you put in the context is a prompt, whether you meant it to be or not.
 
 ### C-014 · Barge-in meter logged a fake empty barge-in before every real one (Day 3) ✅ resolved
