@@ -44,6 +44,7 @@ from bumblebee.pipeline.reply_guard import EmptyReplyGuard
 from bumblebee.pipeline.reply_history import ReplyRecorder, UserTurnMerger, fix_context
 from bumblebee.pipeline.script_filter import ScriptFilter
 from bumblebee.pipeline.think_filter import ThinkFilter
+from bumblebee.pipeline.turn_capture import TurnCapture
 from bumblebee.providers import make_llm, make_stt, make_tts, warm_up_llm
 
 PERSONA = (Path(__file__).parent / "prompts" / "persona.md").read_text()
@@ -156,6 +157,11 @@ def build_task(cfg: dict) -> PipelineWorker:
         if fix_history and message.interrupted:
             fix_context(context, message.content, generated)
 
+    capture = []
+    if os.getenv("BUMBLEBEE_CAPTURE"):  # clips of what you say → bench/stt (gitignored)
+        session = "session-" + RUN_ID.replace(":", "")
+        capture = [TurnCapture(ROOT / "bench" / "stt" / "audio" / session)]
+
     pipeline = Pipeline(
         [
             transport.input(),  # mic audio frames
@@ -163,6 +169,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             *debug,
             stt,  # audio → transcription frames (partials + finals)
             aggregators.user(),  # VAD + turn detection → "user turn done" → context to LLM
+            *capture,  # BUMBLEBEE_CAPTURE=1: save what you say for the STT benchmark
             *([UserTurnMerger()] if fix_history else []),  # no two user turns in a row
             llm,  # context → streamed text tokens
             ThinkFilter(),  # never speak <think>…</think> (C-009)
