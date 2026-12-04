@@ -2,21 +2,25 @@
 
 On a barge-in, Pipecat's assistant aggregator saves only the words you *heard* ("मैं B").
 qwen copies the shape of its own past turns, so fragments in history make the next replies
-shrink until they're empty. But the LLM usually finished the reply long before you cut in
-(text in ~0.3 s, speech in 2–5 s), so we save what it *wrote*, cut to whole sentences:
+shrink until they're empty. Saving everything the LLM *wrote* fixes that, but also saves text
+you never heard, including the model's own slips (Dec 5 02:10: an unheard Roman tail → the
+next 7 replies Roman). So history keeps whole sentences, preferring what you heard:
 
-    generated text                      saved in history
-    ends on a full sentence           → all of it        (LLM had finished: the usual case)
-    has ≥1 full sentence, then more   → up to the last full sentence (cut mid-stream)
-    no full sentence yet              → nothing, and the two user turns around it get merged
+    what you heard                        saved in history
+    ≥1 complete sentence                → those sentences, as the LLM wrote them
+    no complete sentence (cut mid-one)  → the first sentence the LLM wrote
+    the LLM hasn't finished a sentence  → nothing (UserTurnMerger then joins your two turns)
 
-Why decide from the text, not "did LLMFullResponseEndFrame arrive?": when an interruption
+Replay at the 02:10 drift turn, 6 calls each: heard fragment 6/6 collapsed; everything
+generated 4/6 Roman; whole sentences heard 0/6 collapsed, 0/6 Roman.
+
+Why sentence punctuation, not "did LLMFullResponseEndFrame arrive?": when an interruption
 cancels the LLM, its `finally:` still pushes the End frame (see reply_guard.py), so End
-can't tell finished from cancelled. Sentence punctuation can.
+can't tell a finished reply from a cancelled one.
 
 Wiring (main.py):
     ReplyRecorder   after the LLM's text filters  → captures each reply's generated text
-    on_assistant_turn_stopped(interrupted=True)   → fix_context() swaps the heard fragment
+    on_assistant_turn_stopped(interrupted=True)   → fix_context() rewrites that turn
     UserTurnMerger  right before the LLM          → joins back-to-back user turns (C-011)
 """
 
@@ -37,14 +41,24 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 _SENTENCE_END = re.compile(r"[।?!.](?=\s|$)")
 
 
-def history_text(generated: str) -> tuple[str, str]:
-    """(case, text to save) for an interrupted reply. case: full | trimmed | dropped."""
-    text = generated.strip()
-    ends = list(_SENTENCE_END.finditer(text))
+def _sentence_ends(text: str) -> list[int]:
+    return [m.end() for m in _SENTENCE_END.finditer(text)]
+
+
+def history_text(heard: str, generated: str) -> tuple[str, str]:
+    """(case, text to save) for an interrupted reply. case: heard | first | dropped.
+
+    Sentences are counted in the heard text (Pipecat keeps the punctuation) and cut from the
+    generated text, which is the exact LLM output.
+    """
+    text = (generated or heard).strip()
+    ends = _sentence_ends(text)
     if not ends:
         return "dropped", ""
-    cut = ends[-1].end()
-    return ("full" if cut == len(text) else "trimmed"), text[:cut]
+    n_heard = len(_sentence_ends(heard.strip()))
+    if n_heard == 0:
+        return "first", text[: ends[0]]
+    return "heard", text[: ends[min(n_heard, len(ends)) - 1]]
 
 
 def merge_user_turns(messages: list) -> list:
@@ -67,9 +81,9 @@ def merge_user_turns(messages: list) -> list:
 
 def fix_context(context: LLMContext, heard: str, generated: str) -> str:
     """Replace the heard fragment of the turn that just stopped. Returns the case."""
-    case, text = history_text(generated)
-    if not generated.strip():  # nothing captured (e.g. cancelled before the first token)
+    if not (generated.strip() or heard.strip()):  # cancelled before the first token
         return "none"
+    case, text = history_text(heard, generated)
     msgs = list(context.get_messages())
     # The aggregator only adds an assistant message if some words were heard.
     idx = None

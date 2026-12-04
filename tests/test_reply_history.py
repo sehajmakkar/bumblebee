@@ -19,23 +19,36 @@ from bumblebee.pipeline.reply_history import (
 )
 
 FULL = "मैं Bumblebee हूँ, तुम्हारे Mac पर चलने वाला voice assistant।"
+# Dec 5 02:10: the Roman tail was never heard, but saving it made the next 7 replies Roman
+DRIFT = (
+    "Event loop JS को non-blocking बनाता है। Main thread call stack और callback queue पर नजर"
+    " रखता है, और जयब तक stack खाली है, callbacks wahan push karta hai."
+)
 
 
-def test_finished_reply_saved_whole():
-    assert history_text(FULL) == ("full", FULL)
+def test_keeps_only_sentences_heard():
+    heard = "Event loop JS को non-blocking बनाता है। Main thread call"
+    assert history_text(heard, DRIFT) == ("heard", "Event loop JS को non-blocking बनाता है।")
 
 
-def test_mid_stream_cut_keeps_whole_sentences():
-    text = "दो प्लस दो चार होता है भाई। अभी तो मैं बस बात कर"
-    assert history_text(text) == ("trimmed", "दो प्लस दो चार होता है भाई।")
+def test_all_heard_keeps_all():
+    assert history_text(DRIFT, DRIFT) == ("heard", DRIFT)
 
 
-def test_no_full_sentence_is_dropped():
-    assert history_text("अभी नहीं कर सकता भाई,") == ("dropped", "")
+def test_no_sentence_heard_keeps_first_generated():  # the Dec 4 spiral context
+    full = "अभी नहीं कर सकता भाई, स्क्रीन देखना जल्द आ रहा है। और कुछ?"
+    assert history_text("अभी नहीं कर सकता भाई,", full) == (
+        "first",
+        "अभी नहीं कर सकता भाई, स्क्रीन देखना जल्द आ रहा है।",
+    )
+
+
+def test_no_sentence_generated_is_dropped():  # cut while the LLM was mid-first-sentence
+    assert history_text("अभी नहीं", "अभी नहीं कर सकता भाई,") == ("dropped", "")
 
 
 def test_decimal_point_is_not_a_sentence_end():
-    assert history_text("Python 3.12 में list") == ("dropped", "")
+    assert history_text("", "Python 3.12 में list") == ("dropped", "")
 
 
 def ctx(*msgs) -> LLMContext:
@@ -44,7 +57,7 @@ def ctx(*msgs) -> LLMContext:
 
 def test_heard_fragment_replaced_by_generated():
     c = ctx(("user", "तू है कौन?"), ("assistant", "मैं Bumblebee हूँ, तुम्हारे Mac"))
-    assert fix_context(c, "मैं Bumblebee हूँ, तुम्हारे Mac", FULL) == "full"
+    assert fix_context(c, "मैं Bumblebee हूँ, तुम्हारे Mac", FULL) == "first"
     assert c.get_messages()[-1] == {"role": "assistant", "content": FULL}
 
 
@@ -60,10 +73,16 @@ def test_fragment_without_sentence_removed():
     assert [m["role"] for m in c.get_messages()] == ["user"]
 
 
-def test_nothing_generated_keeps_heard():
-    c = ctx(("user", "hi"), ("assistant", "हाँ"))
-    assert fix_context(c, "हाँ", "") == "none"
-    assert c.get_messages()[-1]["content"] == "हाँ"
+def test_nothing_generated_falls_back_to_heard():  # recorder missed the text: same rule
+    c = ctx(("user", "hi"), ("assistant", "हाँ भाई। ये"))
+    assert fix_context(c, "हाँ भाई। ये", "") == "heard"
+    assert c.get_messages()[-1]["content"] == "हाँ भाई।"
+
+
+def test_nothing_at_all_is_a_no_op():
+    c = ctx(("user", "hi"))
+    assert fix_context(c, "", "") == "none"
+    assert c.get_messages() == [{"role": "user", "content": "hi"}]
 
 
 def test_back_to_back_user_turns_merged():
