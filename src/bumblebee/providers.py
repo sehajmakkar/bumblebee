@@ -4,6 +4,7 @@ Imports live inside each branch so an unused provider's SDK is never loaded.
 """
 
 import os
+import re
 import time
 
 from loguru import logger
@@ -53,11 +54,71 @@ def openai_extra(c: dict) -> dict:
     return extra
 
 
+def fallback_params(params: dict, c: dict) -> dict:
+    """A Groq request rewritten for another OpenAI-compatible provider's config `c`."""
+    out = {k: v for k, v in params.items() if k != "extra_body"}  # Groq-only reasoning_format
+    return {**out, "model": c["model"], **openai_extra(c)}
+
+
+def _groq_with_fallback(fallback: str, fb_cfg: dict):
+    """GroqLLMService that answers a rate-limited turn from `fallback` instead of waiting.
+
+    Groq's free tier answers 429 + retry-after when the minute's token budget is spent, and
+    the OpenAI SDK silently waits and retries (2x by default): we measured 5.3-7.4 s "LLM"
+    turns. Here: no SDK retries; on 429 this turn goes to Cerebras (same qwen weights,
+    ~590 ms first text), and Groq is skipped until its retry-after has passed.
+    """
+    import openai
+    from pipecat.services.groq.llm import GroqLLMService
+
+    base_url = {"cerebras": "https://api.cerebras.ai/v1"}[fallback]
+
+    class GroqWithFallback(GroqLLMService):
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            self._fb_client = openai.AsyncOpenAI(
+                api_key=os.environ[f"{fallback.upper()}_API_KEY"], base_url=base_url
+            )
+            self._groq_back_at = 0.0  # monotonic time Groq's budget refills
+            self.fallbacks = 0
+
+        async def get_chat_completions(self, context):
+            adapter = self.get_llm_adapter()
+            self._log_llm_response(context)
+            from_ctx = await adapter.get_llm_invocation_params(
+                context,
+                system_instruction=self._settings.system_instruction,
+                convert_developer_to_user=not self.supports_developer_role,
+            )
+            params = self.build_chat_completion_params(from_ctx)
+            if time.monotonic() >= self._groq_back_at:
+                try:  # max_retries=0: a 429 comes back in ~100 ms instead of after a hidden wait
+                    return await self._client.with_options(max_retries=0).chat.completions.create(
+                        **params
+                    )
+                except openai.RateLimitError as e:
+                    wait = float(e.response.headers.get("retry-after") or 10)
+                    self._groq_back_at = time.monotonic() + wait
+                    # which budget ran out: TPM (all tokens), OTPM (output), RPM, TPD (daily)
+                    kind = re.search(r"\(([A-Z]{3,4})\)", str(e))
+                    logger.warning(
+                        f"🔁 Groq 429 {kind.group(1) if kind else '?'} "
+                        f"(retry-after {wait:.0f} s) → {fallback}"
+                    )
+            self.fallbacks += 1
+            return await self._fb_client.chat.completions.create(**fallback_params(params, fb_cfg))
+
+    return GroqWithFallback
+
+
 def make_llm(cfg: dict, system_prompt: str):
     name = cfg["provider"]
     c = cfg[name]
     if name in ("groq", "cerebras"):  # both OpenAI-compatible; `extra` goes into the request
-        if name == "groq":
+        fallback = cfg.get("rate_limit_fallback", "")
+        if name == "groq" and fallback:
+            Service = _groq_with_fallback(fallback, cfg[fallback])
+        elif name == "groq":
             from pipecat.services.groq.llm import GroqLLMService as Service
         else:
             from pipecat.services.cerebras.llm import CerebrasLLMService as Service
@@ -131,3 +192,16 @@ async def warm_up_llm(llm, cfg: dict, system_prompt: str) -> None:
         logger.info(f"🔥 LLM warm-up done in {(time.perf_counter() - t0) * 1000:.0f} ms")
     except Exception as e:  # never let a warm-up failure stop the bot
         logger.warning(f"LLM warm-up failed: {e}")
+    fb = getattr(llm, "_fb_client", None)
+    if fb is not None:  # open the fallback's TLS connection too: a 429 turn shouldn't pay it
+        fc = cfg[cfg["rate_limit_fallback"]]
+        t0 = time.perf_counter()
+        try:
+            await fb.chat.completions.create(
+                model=fc["model"],
+                messages=[{"role": "user", "content": "hi"}],
+                **{**openai_extra(fc), "max_completion_tokens": 1},
+            )
+            logger.info(f"🔥 fallback warm-up done in {(time.perf_counter() - t0) * 1000:.0f} ms")
+        except Exception as e:
+            logger.warning(f"fallback warm-up failed: {e}")
