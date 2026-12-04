@@ -9,7 +9,16 @@ This sits after ThinkFilter (so a reply that was *only* reasoning also counts as
 if an LLM response ends without one speakable character, it injects a short fallback line.
 The fallback goes through TTS like any reply, so the assistant aggregator saves it to the
 history too, which breaks the user-user-user pile-up.
+
+Barge-in race (Dec 4 23:08): when the user interrupts, the LLM service cancels its request
+and its `finally:` pushes LLMFullResponseEndFrame *before* the InterruptionFrame reaches us.
+That looked like an empty reply, so the fallback was spoken over the user. Fix: wait a short
+grace before speaking it. An InterruptionFrame makes Pipecat cancel the frame this processor
+is busy with, so a barge-in in that window kills the pending fallback. Only empty replies
+pay the grace; normal replies never wait.
 """
+
+import asyncio
 
 from loguru import logger
 from pipecat.frames.frames import (
@@ -23,9 +32,10 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 
 class EmptyReplyGuard(FrameProcessor):
-    def __init__(self, fallback: str, **kwargs):
+    def __init__(self, fallback: str, grace_secs: float = 0.05, **kwargs):
         super().__init__(**kwargs)
         self._fallback = fallback
+        self._grace = grace_secs  # live gap End → Interruption was ~1 ms
         self._spoke = True  # True = nothing to guard (no response in flight)
         self.fallbacks = 0
 
@@ -39,6 +49,7 @@ class EmptyReplyGuard(FrameProcessor):
             self._spoke = True  # the user cut in: silence is the right answer
         elif isinstance(frame, LLMFullResponseEndFrame) and not self._spoke:
             self._spoke = True
+            await asyncio.sleep(self._grace)  # an interruption now cancels this frame (see top)
             self.fallbacks += 1
             logger.warning("🤐 LLM returned no speakable text, speaking fallback (C-011)")
             await self.push_frame(LLMTextFrame(self._fallback), direction)

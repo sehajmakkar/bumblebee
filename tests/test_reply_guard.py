@@ -44,3 +44,15 @@ def test_interrupted_reply_stays_silent():  # barge-in: the user wants the bot q
         LLMFullResponseEndFrame(),
     ]
     assert spoken(frames) == []
+
+
+def test_cancelled_reply_then_interruption_stays_silent():
+    """Dec 4 23:08 live bug: a barge-in cancels the LLM, whose `finally` pushes End *before*
+    the InterruptionFrame arrives. That must not count as an empty reply."""
+    frames = [
+        LLMFullResponseStartFrame(),
+        LLMFullResponseEndFrame(),
+        SleepFrame(0.01),  # Interruption lands while the guard holds the fallback
+        InterruptionFrame(),
+    ]
+    assert spoken(frames) == []
