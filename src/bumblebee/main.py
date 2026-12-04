@@ -42,6 +42,7 @@ from bumblebee.pipeline.input_recorder import InputRecorder
 from bumblebee.pipeline.mic_gate import MicGate
 from bumblebee.pipeline.reply_guard import EmptyReplyGuard
 from bumblebee.pipeline.reply_history import ReplyRecorder, UserTurnMerger, fix_context
+from bumblebee.pipeline.script_filter import ScriptFilter
 from bumblebee.pipeline.think_filter import ThinkFilter
 from bumblebee.providers import make_llm, make_stt, make_tts, warm_up_llm
 
@@ -165,6 +166,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             *([UserTurnMerger()] if fix_history else []),  # no two user turns in a row
             llm,  # context → streamed text tokens
             ThinkFilter(),  # never speak <think>…</think> (C-009)
+            ScriptFilter(),  # only Devanagari + Latin reach the TTS (Bengali/Korean/Cyrillic leaks)
             EmptyReplyGuard(cfg["llm"]["empty_reply_fallback"]),  # every turn speaks (C-011)
             recorder,  # the reply as generated, for the history fix (C-015)
             BotSpeechTracker(speech),  # remember what the bot is about to say (for the echo guard)
