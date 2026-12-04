@@ -1,33 +1,33 @@
-# Waitlist page: concept and workflow (v2)
+# Broski waitlist page: brief (v3)
 
-v1 was a template: cream paper, serif headline, cards in a grid, the same moves as every AI-startup page. It's been thrown away. Its copy and product thinking carry over; its look doesn't.
+v1 (cream SaaS template) and v2 (ASCII film) are both dropped. v3 follows the references Sehaj picked.
 
-## The concept: a short film, not a landing page
-The whole page is one cinematic shot: **a landscape at dusk drawn entirely in characters**, full screen, alive. Scrolling is time passing: dusk, blue hour, night. The words sit on top of the film like title cards and subtitles.
+## Product
+**Broski** is a voice buddy for your Mac. You talk to it in Hinglish, it answers in under a second and does the clicking. You pick its face (a partner sticker) and its name, and the name is its wake word. It asks out loud before it sends, deletes, buys or posts.
 
-The idea underneath: **this product turns your voice into text and action**. So the art is made of letters, and when the assistant listens, the sound literally becomes letters: a waveform rolls across the horizon and the glyphs it passes turn into Hinglish (Devanagari + Latin).
+## References and what we take
+| Reference | Take |
+|---|---|
+| Cal.com hero | a huge, heavy headline with **things inside the words**: stickers, a live waveform, a tiny UI card |
+| trazo-stickers (characters pack screenshot) | hand-drawn crayon stickers as the **partners** you pick, shown in a clean grid with a soft selected state |
+| Opnest footer | a **photo background** (sky + rolling hills) with a giant wordmark sitting behind the hill |
 
-## Signature moments
-1. **Title card:** "Bas bolo." over the ASCII dusk. The sun breathes, the clouds drift, the grass moves. The mouse tilts the camera a little.
-2. **Subtitles:** the demo conversation plays as film subtitles in the lower third (Hinglish line, small English translation under it). No chat bubbles, no app mockup.
-3. **Your name in the sky:** type a name for your assistant and it's written into the ASCII sky, glyph by glyph. That name becomes its wake word.
-4. **Voice:** the waveform across the horizon is the assistant listening and speaking. The latency numbers appear as film-style captions.
-5. **Credits:** the page ends at night, stars out, with a credits roll: the real stack (voice, brain, speech) and the build days, then the waitlist field.
+## Look
+- **Headline:** Cal Sans, near-black, tight. Inline chips are rounded rects with a soft shadow holding a sticker, a waveform or a mini card.
+- **Body:** Plus Jakarta Sans. **Notes:** Caveat, handwritten, next to the crayon stickers.
+- **World:** a bright sky with crayon clouds up top, rolling green hills at the bottom with "broski" set behind the front hill.
+- **Background photo:** generated (sky, soft clouds, green hills, warm morning light). Until it exists, the scene is painted in SVG/CSS and the photo slot is `public/bg/hills.jpg`.
 
-## Art direction
-- **Medium:** a WebGL shader draws a procedural scene (sky, sun, clouds, three mountain ridges, a grass field, stars), then converts it to characters in the same pass: each cell takes the scene's colour and brightness and picks a glyph from a ramp. Real-time, 60 fps, no images or video to load.
-- **Glyph ramps:** Latin ` .·:-=+*#%@` for the land; Devanagari `ं । क ग ह ब ध ॐ` where the voice wave passes and inside the user's name.
-- **Palette = time of day:** dusk (ember orange, rose, deep violet) → blue hour (indigo, cyan haze) → night (ink blue, white stars). No brand colour; the light is the colour.
-- **Type:** Doto (dot-matrix) for the big title cards, so the type is made of the same grid as the art. Martian Mono for labels and credits. Instrument Sans for subtitles and short body copy. Anek Devanagari for Hindi.
-- **Cinema details:** letterbox bars that open on load, film grain, a vignette, slow easing (nothing snaps), subtitles with a soft shadow.
-- **Restraint:** one sentence per screen. No cards, no icon grids, no "features" section.
+## Partners
+Only original stickers from trazo-stickers (pink croc, croc with a star, sleepy fox, cats, octopus, turtle, snail, dolphin). The pack's "characters" set (Spider-Man, Stitch, Woody, Snoopy, Pingu, Totoro, Perry, Gromit, Moomin, the Toy Story alien) is fan art of other studios' characters: the MIT licence covers the drawings, not the characters, so they stay out of a product page.
 
-## Workflow (what changed)
-1. **Concept before sections.** One idea, written down, before any layout.
-2. **Build the signature visual first** (the shader hero) and get a yes on it before anything else.
-3. **Then the scenes**, one at a time, each checked in the browser at desktop and mobile.
-4. **References for craft, not layout:** 21st.dev ASCII Art category (dithered landscapes, ASCII portraits), Ghostty's animated ASCII ghost, ertdfgcvb's ASCII playground. The landscape is procedural and ours, not copied from any of them.
-5. Performance budget: the shader holds 60 fps on an M-series Mac. It drops to 30 fps on weak GPUs and shows a still frame with `prefers-reduced-motion`.
-
-## Kept from v1
-The product thinking: it's yours (name, mascot, voice), Talk · Do · Dictate, Hinglish both ways, asks before it acts, measured numbers only. Copy and numbers live in `src/config/site.ts`.
+## Sections
+1. Nav: wordmark, links, Get early access
+2. Hero: "Bol de, Broski kar dega." with stickers and a live card inside the words, waitlist field
+3. Pick your broski: sticker grid + name field (drives the hero chip, the demo and the footer)
+4. What it does: Talk · Do · Dictate
+5. A real exchange, with the partner as the avatar
+6. Numbers (measured only): 0.64 s median reply, 5 ms to go quiet when you cut in
+7. Asks before it acts
+8. FAQ
+9. Footer: links + giant "broski" behind the hills

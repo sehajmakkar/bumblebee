@@ -1,18 +1,19 @@
 import { AssistantProvider } from "@/components/assistant-provider";
-import { AsciiFilm } from "@/components/film/ascii-film";
-import { JoinScene, NameScene, TitleScene } from "@/components/film/scenes";
+import { Hero, Nav } from "@/components/broski/hero";
+import { Does, Faq, Footer, Picker, Safe } from "@/components/broski/sections";
 
-// v2 prototype: the signature visual + three scenes. The rest of the story
-// (voice numbers, hands on your Mac, safety, credits) comes after sign-off.
 export default function Home() {
   return (
     <AssistantProvider>
-      <AsciiFilm />
+      <Nav />
       <main>
-        <TitleScene />
-        <NameScene />
-        <JoinScene />
+        <Hero />
+        <Picker />
+        <Does />
+        <Safe />
+        <Faq />
       </main>
+      <Footer />
     </AssistantProvider>
   );
 }

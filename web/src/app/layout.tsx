@@ -1,29 +1,21 @@
 import type { Metadata } from "next";
-import { Anek_Devanagari, Doto, Instrument_Sans, Martian_Mono } from "next/font/google";
+import { Cal_Sans, Caveat, Plus_Jakarta_Sans } from "next/font/google";
 import { brand } from "@/config/site";
 import "./globals.css";
 
-const doto = Doto({ subsets: ["latin"], weight: "variable", variable: "--font-doto" });
-const martian = Martian_Mono({ subsets: ["latin"], weight: "variable", variable: "--font-martian" });
-const sans = Instrument_Sans({ subsets: ["latin"], weight: "variable", variable: "--font-isans" });
-const anek = Anek_Devanagari({
-  subsets: ["devanagari", "latin"],
-  weight: "variable",
-  variable: "--font-anek",
-});
+const cal = Cal_Sans({ subsets: ["latin"], weight: "400", variable: "--font-cal" });
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: "variable", variable: "--font-jakarta" });
+const caveat = Caveat({ subsets: ["latin"], weight: "variable", variable: "--font-caveat" });
 
 export const metadata: Metadata = {
-  title: `${brand.name}: talk to your Mac in Hinglish`,
+  title: `${brand.name}: bol de, kar dega`,
   description:
-    "A voice assistant for your Mac. Talk in Hinglish, it answers in under a second and does the clicking. Name it whatever you like. Join the waitlist.",
+    "Broski is a voice buddy for your Mac. Talk in Hinglish, it answers in under a second and does the clicking. Join the waitlist.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      className={`${doto.variable} ${martian.variable} ${sans.variable} ${anek.variable}`}
-    >
+    <html lang="en" className={`${cal.variable} ${jakarta.variable} ${caveat.variable}`}>
       <body>{children}</body>
     </html>
   );

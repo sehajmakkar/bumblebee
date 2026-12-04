@@ -1,50 +1,63 @@
 @import "tailwindcss";
 
 @theme {
-  --color-film: #07060a;
-  --color-dawn: #ffd9b0;
-  --color-ember: #ff8a3d;
-  --color-mute: rgb(255 244 230 / 0.62);
-  --color-faint: rgb(255 244 230 / 0.38);
+  --color-ink: #121212;
+  --color-ink-2: #4a4a4a;
+  --color-ink-3: #8a8a8a;
+  --color-paper: #f4f3ef;
+  --color-line: rgb(18 18 18 / 0.09);
+  --color-sky: #cfe8ff;
+  --color-leaf: #2f8f3a;
 
-  --font-display: var(--font-doto), ui-monospace, monospace;
-  --font-mono: var(--font-martian), ui-monospace, monospace;
-  --font-sans: var(--font-isans), ui-sans-serif, system-ui, sans-serif;
-  --font-deva: var(--font-anek), var(--font-isans), sans-serif;
+  --font-display: var(--font-cal), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-hand: var(--font-caveat), cursive;
+
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-wave: wave 1.1s ease-in-out infinite;
+  --animate-drift: drift 60s linear infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+  50% { transform: translateY(-8px) rotate(var(--r, 0deg)); }
+}
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+@keyframes drift {
+  from { transform: translateX(-10%); }
+  to { transform: translateX(110vw); }
 }
 
 html {
-  background: var(--color-film);
-  color: #fff4e6;
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
 }
 
 body {
+  background: var(--color-paper);
+  color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: var(--color-ember);
-  color: #07060a;
+  background: #ff8ab3;
+  color: #121212;
 }
 
 :focus-visible {
-  outline: 1px solid var(--color-dawn);
-  outline-offset: 4px;
-}
-
-/* Subtitles: soft cinema shadow so they read over any frame. */
-.subtitle {
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.9), 0 0 24px rgb(0 0 0 / 0.6);
-}
-
-.glow {
-  text-shadow: 0 0 40px rgb(255 190 140 / 0.35), 0 0 2px rgb(0 0 0 / 0.6);
+  outline: 2px solid #121212;
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
