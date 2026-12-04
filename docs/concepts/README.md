@@ -11,9 +11,9 @@ Each concept gets a crash lesson right before the code that uses it (see learnin
 | 04 | LLM streaming: TTFT, tokens/sec | 2 · Dec 3 | 📝 notes written · your words pending |
 | 05 | TTS: text → acoustic tokens/mel → waveform, TTFB, chunking | 2 · Dec 3 | 📝 notes written · your words pending |
 | 06 | Pipecat: frames, processors, pipelines | 2 · Dec 3 | 📝 notes written · your words pending |
-| 07 | Measuring latency honestly: clocks, p50/p95 | 3 · Dec 4 | ☐ |
-| 08 | VAD and turn detection | 3 · Dec 4 | ☐ |
-| 09 | Barge-in and cancellation | 3 · Dec 4 | ☐ |
+| 07 | Measuring latency honestly: clocks, p50/p95 | 3 · Dec 4 | 📝 notes written · your words pending |
+| 08 | VAD and turn detection | 3 · Dec 4 | 📝 notes written · your words pending |
+| 09 | Barge-in and cancellation | 3 · Dec 4 | 📝 notes written · your words pending |
 | 10 | WER/CER, Hinglish normalization, code-switch errors | 4 · Dec 5 | ☐ |
 | 11 | How Whisper-style models work, and why code-switching is hard | 4 · Dec 5 | ☐ |
 | 12 | Endpointing: silence vs semantic vs prosody, the latency/cut-off trade-off | 5 · Dec 6 | ☐ |

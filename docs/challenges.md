@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-014 · Barge-in meter logged a fake empty barge-in before every real one (Day 3) ✅ resolved
+- **Symptom:** first live barge-in run (Dec 4 20:20): `logs/bargein.jsonl` had 10 rows for 5 interruptions. Each real row (2–5 ms, with words) came right after a row with `measured_ms: null, words: false`, which the report would count as a false barge-in.
+- **Root cause:** Pipecat's `VADProcessor` calls `broadcast_frame(VADUserStartedSpeakingFrame)`, which creates **two** frame instances, one upstream and one downstream. Both are a `first_push` to an observer. The second one closed the first as "a new turn started, no flush, no words".
+- **Fix:** the meter only counts downstream frames. Regression test with an upstream copy. The 5 artifact rows were dropped from the log.
+- **Lesson:** an observer sees every hop of every frame. Know how the framework fans frames out (broadcast = two frames) before you count events, and sanity-check a new meter's first output by hand.
+
 ### C-013 · Replies drift into Roman Hinglish and stay there (Day 3) [mitigated]
 - **Symptom:** Dec 4 03:52 live run: all 4 replies were Roman ("Sahi hain bhai", "Main Bumblebee hoon…"), against D-008 (mixed script, 98% vs 95% Roman recovered through Cartesia → STT). `persona_check` scored 34/36 because it had no script rule.
 - **Root cause:** in-context **pattern copying**. On Cerebras qwen-3.8-27b: a fresh opener ("क्या हाल है भाई?") goes Roman 1/6. With 4 Roman assistant replies in the history, the next reply is Roman **6/6**. The history outweighs the system prompt. A reminder appended to the user message gets 1/6; a trailing system message is rejected by qwen's chat template ("System message must be at the beginning").
@@ -53,10 +59,10 @@ Newest first. Mark resolved entries with ✅.
 - **Fix:** `openai_extra()` keeps known SDK kwargs at top level and puts everything else in `extra_body`. Regression test: every top-level extra must be a parameter of `AsyncCompletions.create`. Verified with a real streamed call through the service (320 ms first token).
 - **Lesson:** "builds" ≠ "works". When you pass provider-specific options through a generic SDK, use its escape hatch (`extra_body`), and test the exact call path, not a parallel one.
 
-### C-009 · Reasoning text leaks into speech (`</think>`) (Day 3) [open]
+### C-009 · Reasoning text leaks into speech (`</think>`) (Day 3) ✅ resolved
 - **Symptom:** the bot said a draft reply, then the TTS got the literal text `</think>`, then it said the real reply.
 - **Root cause:** Groq qwen3.8 with `reasoning_effort: "none"` still sometimes emits its thinking inline in `content`, closed by `</think>`. Pipecat streams every token to TTS, so the thinking gets spoken.
-- **Fix (planned):** Groq `reasoning_format: "hidden"` (the provider strips reasoning), plus a small stream filter after the LLM that drops anything inside `<think>…</think>` as a backstop.
+- **Fix:** Groq `reasoning_format: "hidden"` (the provider strips reasoning), plus a small stream filter after the LLM that drops anything inside `<think>…</think>` as a backstop.
 - **Lesson:** "reasoning off" is a request, not a guarantee. A voice pipeline needs an output filter between LLM and TTS, because anything that reaches TTS is said out loud.
 
 ### C-008 · With Cartesia, the bot's spoken replies are saved truncated in its own history (Day 3) [open]

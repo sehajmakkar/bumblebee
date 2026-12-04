@@ -3,16 +3,16 @@
 **Ship date: Wed Dec 10.** Full-day sessions, with **2 X posts every day** (midday `/post`, evening `/wrap`).
 Rule: each day ends with something you can **demo or measure**. When a day slips, cut a stretch item first and never cut measurement. Scope cuts are listed in D-010.
 
-## Status at Day 3 (Thu Dec 4)
+## Status at end of Day 3 (Thu Dec 4)
 | Day | Build tasks | Routine (devlog · concept notes · 2 posts) | Notes |
 |---|---|---|---|
 | 1 · Dec 2 | ✅ 4/4 | ✅ devlog · 📝 notes 01–06 + 19 (your words pending) · ✅ 2 post drafts | voice loop landed a day early |
 | 2 · Dec 3 | ✅ 4/4 (D-008 mixed script + persona v2 done in Dec 4 catch-up) | ✅ devlog · ✅ 2 post drafts · notes: 04–06 + 19 already written | most of the day went to unplanned AEC (VPIO) |
-| 3 · Dec 4 | 🟡 1.5/3 (report ✅, VAD/turn ✅, barge-in timing ❌, hotkey ❌) | ❌ | Cartesia switch: **p50 0.66 s logged / ≈ 0.85 s heard** |
+| 3 · Dec 4 | ✅ 6/6, Phase 1 exit passed | ✅ devlog · 📝 notes 07–09 (your words pending) · 🟡 evening post only (midday skipped) | **p50 0.64 s** (Groq) · barge-in **5 ms** VAD→silence · 0 silent turns |
 
 **Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture.
-**Debt to clear:** Day 3 devlog + 2 X posts, concept notes 07–09 (+ your own words for 01–06, 19), D-008 (Roman vs Devanagari), persona v2.
-**New issues from live runs (C-008, analysis records):** Smart Turn stalls on Hindi questions (10–30% of turns), stray sounds and backchannels starting junk turns, cold first LLM call (~0.7 s), the bot's saved reply truncated with Cartesia.
+**Debt to clear:** your own words for concept notes 01–09 + 19.
+**Open from live runs (for Day 5):** backchannels ("हाँ") interrupt the bot via the transcript ~1 s late, interrupted-reply fragments pollute the history, LLM Hindi quality (Roman drift on a Roman history, invented words), Groq free-tier daily cap (C-012).
 
 | Day | Date | Theme | Midday post hook | Evening post hook |
 |---|---|---|---|---|
@@ -36,18 +36,18 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
   - [x] Audio labs (`labs/01_*`): PCM byte math, mic startup cost, measured round trip (18 ms low / 72 ms high buffers)
   - [x] Lessons: asyncio, websockets + streaming STT (concept + key code, no labs, D-011)
   - [x] Lessons: LLM streaming, TTS, Pipecat frames → **first Pipecat voice loop** (Deepgram → Gemini Flash → Cartesia), talking Hinglish
-- [ ] **Day 2 · Dec 3**: *Concepts:* config-driven provider swaps, Hinglish prompt design
+- [x] **Day 2 · Dec 3**: *Concepts:* config-driven provider swaps, Hinglish prompt design
   - [x] TTFT shootout: Groq vs Cerebras vs Gemini Flash → **Groq qwen3.8-27b, 220 ms** (D-005)
   - [x] Sarvam STT + Bulbul TTS wired in, swappable via config. TTS shootout on first audible sound → **Cartesia Dev default** (D-014)
   - [x] Roman vs Devanagari check for TTS input (D-008) → **mixed script** (TTS → STT round trip: 98%)
   - [x] Hinglish persona prompt v2 + `scripts/persona_check.py`: rule pass rate **60% → 100%**
-- [ ] **Day 3 · Dec 4**: *Concepts:* measuring latency honestly (p50/p95), VAD + turn detection, barge-in + cancellation
+- [x] **Day 3 · Dec 4**: *Concepts:* measuring latency honestly (p50/p95), VAD + turn detection, barge-in + cancellation
   - [x] Metrics observer → `logs/turns.jsonl` (+ providers per turn), `scripts/latency_report.py` (p50/p95 per stage, per session)
   - [x] Silero VAD + Smart Turn, interruptions on (with echo cancellation)
   - [x] Barge-in latency measured (VAD start → output silence): **5/5 at 2–5 ms**, ≈255 ms from first sound; 11/11 interruptions across Dec 4 runs stopped the bot
   - [x] Endpointing fix: Smart Turn fallback 3 s → 1.5 s + end turn on a final transcript ending in `?`/`।`/`.` (not a filler) after 0.25 s (D-015)
   - [x] Persona v2 (done in Day 2 catch-up)
-  - [x] Warm up Groq at startup (first-call TTFT 253 → 155 ms) · [x] fix C-009 (`</think>` spoken) · [ ] fix C-008 (saved reply truncated)
+  - [x] Warm up Groq at startup (first-call TTFT 253 → 155 ms) · [x] fix C-009 (`</think>` spoken) · [x] C-008 (saved reply truncated): not reproduced in the later Dec 4 runs, watching
   - [x] Global hotkey ⌃⌥Space: mic mute/unmute (no audio to STT while muted), interrupts the bot on mute, chime, starts muted, falls back to always-on without Input Monitoring
   - [x] Phase 1 exit check: 27 answered turns on Dec 4, p50 0.64 s (Groq) / 0.92 s (Cerebras), all ≤ 1.2 s · barge-in 11/11 · every turn logged ([analysis](analysis/2026-12-04-bargein-live.md))
 
