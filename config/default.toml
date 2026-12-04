@@ -47,6 +47,8 @@ language = "multi"             # code-switching mode: Hindi + English in one str
 provider = "groq"              # groq | cerebras | google
 # Spoken when an LLM turn produces no text: a silent "refusal" (C-011) or an API error
 empty_reply_fallback = "हम्म, इसका जवाब नहीं बन पाया। कुछ और पूछो?"
+# C-015: on barge-in, history keeps the reply as generated (whole sentences), not the heard fragment
+save_generated_on_interrupt = true
 
 [llm.groq]                     # first spoken token p50 220 ms
 model = "qwen/qwen3.8-27b"

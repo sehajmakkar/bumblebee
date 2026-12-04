@@ -1,0 +1,133 @@
+"""Keep interrupted replies out of history as fragments (C-015, the reply spiral).
+
+On a barge-in, Pipecat's assistant aggregator saves only the words you *heard* ("मैं B").
+qwen copies the shape of its own past turns, so fragments in history make the next replies
+shrink until they're empty. But the LLM usually finished the reply long before you cut in
+(text in ~0.3 s, speech in 2–5 s), so we save what it *wrote*, cut to whole sentences:
+
+    generated text                      saved in history
+    ends on a full sentence           → all of it        (LLM had finished: the usual case)
+    has ≥1 full sentence, then more   → up to the last full sentence (cut mid-stream)
+    no full sentence yet              → nothing, and the two user turns around it get merged
+
+Why decide from the text, not "did LLMFullResponseEndFrame arrive?": when an interruption
+cancels the LLM, its `finally:` still pushes the End frame (see reply_guard.py), so End
+can't tell finished from cancelled. Sentence punctuation can.
+
+Wiring (main.py):
+    ReplyRecorder   after the LLM's text filters  → captures each reply's generated text
+    on_assistant_turn_stopped(interrupted=True)   → fix_context() swaps the heard fragment
+    UserTurnMerger  right before the LLM          → joins back-to-back user turns (C-011)
+"""
+
+import re
+
+from loguru import logger
+from pipecat.frames.frames import (
+    Frame,
+    InterruptionFrame,
+    LLMContextFrame,
+    LLMFullResponseStartFrame,
+    LLMTextFrame,
+)
+from pipecat.processors.aggregators.llm_context import LLMContext
+from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+
+# A sentence ends at । ? ! or . followed by a space or the end ("2.5" is not a sentence end).
+_SENTENCE_END = re.compile(r"[।?!.](?=\s|$)")
+
+
+def history_text(generated: str) -> tuple[str, str]:
+    """(case, text to save) for an interrupted reply. case: full | trimmed | dropped."""
+    text = generated.strip()
+    ends = list(_SENTENCE_END.finditer(text))
+    if not ends:
+        return "dropped", ""
+    cut = ends[-1].end()
+    return ("full" if cut == len(text) else "trimmed"), text[:cut]
+
+
+def merge_user_turns(messages: list) -> list:
+    """Join consecutive plain-text user messages (two user turns in a row triggered C-011)."""
+    out: list = []
+    for m in messages:
+        prev = out[-1] if out else None
+        if (
+            isinstance(m, dict)
+            and isinstance(prev, dict)
+            and m.get("role") == prev.get("role") == "user"
+            and isinstance(m.get("content"), str)
+            and isinstance(prev.get("content"), str)
+        ):
+            out[-1] = {**prev, "content": f"{prev['content']} {m['content']}"}
+        else:
+            out.append(m)
+    return out
+
+
+def fix_context(context: LLMContext, heard: str, generated: str) -> str:
+    """Replace the heard fragment of the turn that just stopped. Returns the case."""
+    case, text = history_text(generated)
+    if not generated.strip():  # nothing captured (e.g. cancelled before the first token)
+        return "none"
+    msgs = list(context.get_messages())
+    # The aggregator only adds an assistant message if some words were heard.
+    idx = None
+    if heard:
+        for i in range(len(msgs) - 1, -1, -1):
+            m = msgs[i]
+            if isinstance(m, dict) and m.get("role") == "assistant":
+                idx = i
+                break
+    if idx is not None:
+        if text:
+            msgs[idx] = {**msgs[idx], "content": text}
+        else:
+            del msgs[idx]
+    elif text:
+        msgs.append({"role": "assistant", "content": text})
+    context.set_messages(msgs)
+    logger.info(
+        f"📝 interrupted reply saved as {case}: heard {len(heard)} chars, "
+        f"generated {len(generated.strip())}, saved {len(text)} (C-015)"
+    )
+    return case
+
+
+class ReplyRecorder(FrameProcessor):
+    """Remembers the text of the reply in flight; snapshots it when a barge-in hits."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._parts: list[str] = []
+        self._interrupted_text = ""
+
+    def take(self) -> str:
+        """The generated text of the last interrupted reply (once)."""
+        text, self._interrupted_text = self._interrupted_text, ""
+        return text
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, LLMFullResponseStartFrame):
+            self._parts, self._interrupted_text = [], ""  # drop a stale snapshot
+        elif isinstance(frame, LLMTextFrame):
+            self._parts.append(frame.text)
+        elif isinstance(frame, InterruptionFrame):
+            if self._parts:
+                self._interrupted_text = "".join(self._parts)
+            self._parts = []
+        await self.push_frame(frame, direction)
+
+
+class UserTurnMerger(FrameProcessor):
+    """Before each LLM call, join back-to-back user turns left by dropped replies."""
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, LLMContextFrame):
+            msgs = frame.context.get_messages()
+            merged = merge_user_turns(msgs)
+            if len(merged) < len(msgs):
+                frame.context.set_messages(merged)
+        await self.push_frame(frame, direction)
