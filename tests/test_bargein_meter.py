@@ -58,3 +58,17 @@ def test_speech_while_bot_silent_is_not_a_barge_in(tmp_path):
     push(m, VADUserStartedSpeakingFrame(), 500)
     push(m, UserStoppedSpeakingFrame(), 900)
     assert not (tmp_path / "b.jsonl").exists()
+
+
+def test_broadcast_upstream_copy_ignored(tmp_path):
+    """VADProcessor broadcasts VAD frames up and down: the upstream copy must not open a row."""
+    m = meter(tmp_path)
+    push(m, BotStartedSpeakingFrame(), 0)
+    up = FramePushed(None, None, VADUserStartedSpeakingFrame(), FrameDirection.UPSTREAM, 1000 * MS)
+    asyncio.run(m.on_push_frame(up))
+    push(m, VADUserStartedSpeakingFrame(), 1000)
+    m.flushed(1004 * MS)
+    push(m, TranscriptionFrame("रुको", "u", "t"), 1600)
+    push(m, UserStoppedSpeakingFrame(), 1700)
+    [r] = rows(tmp_path)
+    assert r["measured_ms"] == 4.0 and r["words"]

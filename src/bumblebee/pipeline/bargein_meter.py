@@ -26,6 +26,7 @@ from pipecat.frames.frames import (
     VADUserStartedSpeakingFrame,
 )
 from pipecat.observers.base_observer import BaseObserver, FramePushed
+from pipecat.processors.frame_processor import FrameDirection
 
 TAP_AVG_MS = 50  # VPIO tap delivers 100 ms blocks (C-004): ~50 ms late on average
 
@@ -44,7 +45,9 @@ class BargeInMeter(BaseObserver):
         self._flushes.append(ts_ns)
 
     async def on_push_frame(self, data: FramePushed):
-        if not data.first_push:
+        # VADProcessor broadcasts each VAD frame as two instances (upstream + downstream);
+        # counting both logged a fake "None, no words" row before every real barge-in.
+        if not data.first_push or data.direction != FrameDirection.DOWNSTREAM:
             return
         f = data.frame
         if isinstance(f, BotStartedSpeakingFrame):
