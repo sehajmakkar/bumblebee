@@ -170,7 +170,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             stt,  # audio → transcription frames (partials + finals)
             aggregators.user(),  # VAD + turn detection → "user turn done" → context to LLM
             *capture,  # BUMBLEBEE_CAPTURE=1: save what you say for the STT benchmark
-            *([UserTurnMerger()] if fix_history else []),  # no two user turns in a row
+            UserTurnMerger(cfg["llm"].get("history_max_messages", 0)),  # merge + cap history
             llm,  # context → streamed text tokens
             ThinkFilter(),  # never speak <think>…</think> (C-009)
             ScriptFilter(),  # only Devanagari + Latin reach the TTS (Bengali/Korean/Cyrillic leaks)

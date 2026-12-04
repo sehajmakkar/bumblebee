@@ -51,6 +51,12 @@ provider = "groq"              # groq | cerebras | google
 empty_reply_fallback = "हम्म, इसका जवाब नहीं बन पाया। कुछ और पूछो?"
 # C-015: on barge-in, history keeps the reply as generated (whole sentences), not the heard fragment
 save_generated_on_interrupt = true
+# Cap what each request re-sends: last 16 messages = 8 exchanges, ~1,150 prompt tokens vs ~1,900
+# at 21 exchanges. Groq free tier = 8,000 tokens/min; a long chat hit it and stalled 5-7 s (Dec 5 03:00)
+history_max_messages = 16
+# On a Groq 429, answer this turn from Cerebras (same qwen weights, ~590 ms first text) instead of
+# the SDK's silent wait-and-retry; Groq is skipped until its retry-after passes. "" = off
+rate_limit_fallback = "cerebras"
 
 [llm.groq]                     # first spoken token p50 220 ms
 model = "qwen/qwen3.8-27b"

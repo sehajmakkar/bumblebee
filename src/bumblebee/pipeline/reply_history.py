@@ -134,14 +134,36 @@ class ReplyRecorder(FrameProcessor):
         await self.push_frame(frame, direction)
 
 
+def trim_history(messages: list, max_messages: int) -> list:
+    """Keep the last `max_messages` messages, starting on a user turn.
+
+    Why: every request re-sends the whole history, and Groq's free tier allows 8,000
+    tokens/min. A 21-exchange history cost ~1,900 tokens a request, so 4 turns in a minute
+    hit the limit and the SDK's silent retry looked like a 5-7 s LLM (Dec 5 03:00 run).
+    The model itself read 1,880 tokens in 313 ms: the cost is the budget, not the prefill.
+    0 = keep everything.
+    """
+    if max_messages <= 0 or len(messages) <= max_messages:
+        return messages
+    out = messages[-max_messages:]
+    while out and not (isinstance(out[0], dict) and out[0].get("role") == "user"):
+        out = out[1:]  # never start on an assistant reply to a question we dropped
+    return out
+
+
 class UserTurnMerger(FrameProcessor):
-    """Before each LLM call, join back-to-back user turns left by dropped replies."""
+    """Before each LLM call: join back-to-back user turns left by dropped replies, and
+    keep only the last `max_messages` messages (the system prompt is sent separately)."""
+
+    def __init__(self, max_messages: int = 0, **kwargs):
+        super().__init__(**kwargs)
+        self._max = max_messages
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, LLMContextFrame):
             msgs = frame.context.get_messages()
-            merged = merge_user_turns(msgs)
-            if len(merged) < len(msgs):
-                frame.context.set_messages(merged)
+            kept = trim_history(merge_user_turns(msgs), self._max)
+            if kept != msgs:
+                frame.context.set_messages(kept)
         await self.push_frame(frame, direction)
