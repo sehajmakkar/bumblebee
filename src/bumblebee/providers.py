@@ -74,7 +74,11 @@ def make_llm(cfg: dict, system_prompt: str):
 
         return GoogleLLMService(
             api_key=os.environ["GOOGLE_API_KEY"],
-            settings=GoogleLLMService.Settings(model=c["model"], system_instruction=system_prompt),
+            settings=GoogleLLMService.Settings(
+                model=c["model"],
+                system_instruction=system_prompt,
+                max_tokens=c.get("max_tokens", 256),  # Pipecat default is 4096
+            ),  # thinking: Pipecat sends the lowest level for known models (flash-lite: minimal)
         )
     raise ValueError(f"unknown llm provider {name!r}")
 

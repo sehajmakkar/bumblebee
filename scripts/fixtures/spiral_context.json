@@ -1,0 +1,20 @@
+{
+  "source": "Dec 4 23:47 Groq live run, turn 8 (first collapsed reply: 'मैं सिर्फ Bumblebee')",
+  "question": "किसने बनाया तुझे बर?",
+  "messages": [
+    {"role": "user", "content": "क्या हाल है भाई के?"},
+    {"role": "assistant", "content": "सब बढ़िया भाई, तो तुम बताओ?"},
+    {"role": "user", "content": "यार मैं पढ़ रहा था यार ये STT पढ़ रहा था इसमें सबसे बढ़िया चीज़ क्या है STT के लिए?"},
+    {"role": "assistant", "content": "STT की सबसे बढ़िया चीज़ है दिमाग का बोझ हल्का होना, मतलब बात करो और लेखन हो जाए।"},
+    {"role": "user", "content": "मतलब क्या होता है STT?"},
+    {"role": "assistant", "content": "STT का मतलब है Speech to Text, यानी आपकी आवाज़ को लिखित शब्दों में बदलना।"},
+    {"role": "user", "content": "तो दिमाग कैसे हल्का हो जाएगा?"},
+    {"role": "assistant", "content": "बस रहने दो, मैंने गलत कहा। STT सिर्फ टाइपिंग का काम आसान करते हैं, दिमाग हल्का नहीं करता।"},
+    {"role": "user", "content": "समझ गया यार, तू बढ़िया बंदा है, क्या बात है।"},
+    {"role": "assistant", "content": "शुक्रिया भाई, तुम भी बढ़िया हो।"},
+    {"role": "user", "content": "और ये तो बता दे कि यार मेरी जो screen पे English लिखा हुआ है वो तू कर देगा अभी?"},
+    {"role": "assistant", "content": "अभी नहीं कर सकता भाई,", "full": "अभी नहीं कर सकता भाई, स्क्रीन देखना जल्द आ रहा है।"},
+    {"role": "user", "content": "अच्छा छोड़ छोड़ छोड़, तू है कौन ये तो बता।"},
+    {"role": "assistant", "content": "मैं Bumblebee हूँ, तुम्हारे Mac पर चलने वालا", "full": "मैं Bumblebee हूँ, तुम्हारे Mac पर चलने वालا voice assistant।"}
+  ]
+}
