@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-015 · Replies end mid-word ("Fort" for "Forty") after barge-in fragments pile up (Day 3) [open]
+- **Symptom:** Dec 4 23:20: asked for 40 in English, the bot said "Fort" and stopped. You heard it as the bot "eating" English words.
+- **Root cause:** the LLM's whole output was "Fort": its stream ended 2 ms after the first token, and the TTS spoke exactly that. Replaying on Cerebras: logged history → 2/4 replies cut mid-word ("fort", "Che"); no history → 0/4. The history opens with a barge-in fragment ("बताओ,") and then one-word replies, and qwen-3.8-27b copies that shape: its turns end abruptly. Same family as C-011 (empty) and C-013 (Roman).
+- **Fix (planned, Day 5):** test a history clean-up (drop tiny assistant fragments, merge back-to-back user turns) and a stronger model on the saved replay contexts.
+- **Lesson:** "store only what was heard" is right for honesty, but the fragments become few-shot examples. What you put in the context is a prompt, whether you meant it to be or not.
+
 ### C-014 · Barge-in meter logged a fake empty barge-in before every real one (Day 3) ✅ resolved
 - **Symptom:** first live barge-in run (Dec 4 20:20): `logs/bargein.jsonl` had 10 rows for 5 interruptions. Each real row (2–5 ms, with words) came right after a row with `measured_ms: null, words: false`, which the report would count as a false barge-in.
 - **Root cause:** Pipecat's `VADProcessor` calls `broadcast_frame(VADUserStartedSpeakingFrame)`, which creates **two** frame instances, one upstream and one downstream. Both are a `first_push` to an observer. The second one closed the first as "a new turn started, no flush, no words".
