@@ -52,8 +52,15 @@ def sessions(rows: list[dict]) -> list[list[dict]]:
     return out
 
 
+def answered(r: dict) -> bool:
+    """False for fallback turns (LLM errored or empty, D-016): no LLM stage, not V2V."""
+    return any(c["label"] == "LLM inference" for c in r["contributions"])
+
+
 def report(rs: list[dict], md: bool) -> str:
     start = dt.datetime.fromtimestamp(rs[0]["ts"]).strftime("%Y-%m-%d %H:%M")
+    fallbacks = sum(not answered(r) for r in rs)
+    rs = [r for r in rs if answered(r)] or rs
     prov = rs[-1].get("providers", "providers not logged (before Dec 4 00:25)")
     stalls = sum(stage(r, "turn detection") > STALL_SECS for r in rs)
     clean = [r["total_secs"] for r in rs if stage(r, "turn detection") <= STALL_SECS]
@@ -76,6 +83,8 @@ def report(rs: list[dict], md: bool) -> str:
         else:
             lines.append(f"  {name:21} p50 {p50:6.0f}   p95 {p95:6.0f}   max {mx:6.0f} ms")
     tail = f"Smart Turn fallback stalls: {stalls}/{len(rs)}"
+    if fallbacks:
+        tail += f" · {fallbacks} fallback turn(s) without an LLM answer excluded"
     if clean:
         c50, c95 = pct(clean, 0.5) * 1000, pct(clean, 0.95) * 1000
         tail += f" · without stalls: p50 {c50:.0f} ms, p95 {c95:.0f} ms"
