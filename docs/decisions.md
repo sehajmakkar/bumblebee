@@ -57,9 +57,10 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 - **Why:** all screen context can be read from Python today through pyobjc (NSWorkspace, AXUIElement, Quartz). That avoids building a Swift app and a websocket protocol in the middle of P3. The Swift app (P5) can take over AX and ScreenCaptureKit later through the same interface.
 - **Trade-off:** macOS TCC permissions get granted to the terminal or Python binary for now, which is less clean than a signed app.
 
-### D-008 · Hinglish reply script for TTS (Open)
+### D-008 · Hinglish reply script for TTS (Decided Day 3: mixed script)
 - **Question:** should the LLM output Romanized Hinglish ("main abhi check karta hoon"), Devanagari for the Hindi words, or mixed script? TTS pronunciation and naturalness vary by provider and script.
 - **Plan:** test on Day 4 (quick check) and Day 11 (TTS benchmark).
+- **Decided (Day 3, [analysis](analysis/2026-12-04-tts-script-check.md)):** mixed script (Hindi words in Devanagari, English words in English letters). Cartesia Dev recovered 98% mixed / 98% Devanagari / 95% Roman through TTS → STT, with mixed fastest (259 ms). Enforced in the persona and checked by `persona_check`'s `roman_hindi` rule (C-013).
 
 ### D-009 · Voice recordings stay out of the public repo
 - `bench/**/audio/` is gitignored. Transcripts, metrics and results get published. The user decides separately whether to publish audio.

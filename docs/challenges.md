@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-013 · Replies drift into Roman Hinglish and stay there (Day 3) [mitigated]
+- **Symptom:** Dec 4 03:52 live run: all 4 replies were Roman ("Sahi hain bhai", "Main Bumblebee hoon…"), against D-008 (mixed script, 98% vs 95% Roman recovered through Cartesia → STT). `persona_check` scored 34/36 because it had no script rule.
+- **Root cause:** in-context **pattern copying**. On Cerebras qwen-3.8-27b: a fresh opener ("क्या हाल है भाई?") goes Roman 1/6. With 4 Roman assistant replies in the history, the next reply is Roman **6/6**. The history outweighs the system prompt. A reminder appended to the user message gets 1/6; a trailing system message is rejected by qwen's chat template ("System message must be at the beginning").
+- **Fix:** stop the *first* Roman reply. Persona v4: "even a two-word greeting: 'सब बढ़िया भाई…', never 'Sab badhiya bhai…'", plus "if earlier replies were Roman, switch back". Opener 6/6 mixed. Full `persona_check` (42 replies, Cerebras): v3 **31/42**, Roman on single messages 6/39 → v4 **34/42**, Roman 3/39. The Roman-history case stays 3/3 Roman for both. `persona_check` gained a `roman_hindi` rule and both cases. A history that is already Roman can't be fixed by prompting a 27B model: revisit with the Day 4–5 LLM comparison.
+- **Lesson:** an LLM's own past turns are the strongest prompt it gets. One bad first reply sets the style for the whole conversation, so guard the first reply, and eval multi-turn, not just single messages.
+
 ### C-012 · Groq free tier: uncapped requests rejected, daily token cap hit by testing (Day 3) [mitigated]
 - **Symptom:** while verifying C-011 at 03:28, every call through the real Groq service failed with `429 Request too large … output tokens per minute (OTPM): Limit 1000, Requested 2048`. Minutes later: `tokens per day (TPD): Limit 200000, Used 199555`.
 - **Root cause:** Pipecat sends no `max_completion_tokens`, so Groq reserves the default 2,048 output tokens per request, which is more than the free tier's 1,000/min, and rejects it before generating. The live run at 03:04 wasn't affected, so the limit is enforced at least some of the time. Separately, each request is ~1,000 input tokens (the persona alone is ~600) and the free tier allows 200k tokens/day, which is ~200 turns. Tonight's replay tests used it up.
