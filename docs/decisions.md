@@ -20,6 +20,7 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 | D-014 | 2026-12-04 | TTS default → Cartesia sonic-3.6 Dev (first audible 249 vs 351 ms) | Decided |
 | D-015 | 2026-12-04 | End of turn = Smart Turn v3 + transcript punctuation check; fallback 3 s → 1.5 s | Decided (to measure on Day 5) |
 | D-012 | 2026-12-02 | Echo: Apple VPIO AEC transport; text-level guard as optional backstop | Decided |
+| D-018 | 2026-12-04 | Waitlist page in `site/`: Next.js + reactbits, the assistant's name and mascot are the visitor's | Decided |
 
 ---
 
@@ -131,3 +132,10 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Caveats:** latency numbers only ever come from Groq runs. Cerebras rejects `reasoning_format: hidden` for qwen, so ThinkFilter is the only reasoning backstop there. Same weights doesn't guarantee identical behaviour (serving and sampling defaults can differ), so a fix that matters gets one confirming run on Groq.
 - **Replaced:** `llm.cerebras` was gpt-oss-120b (`reasoning_effort: low`), the Day 2 latency alternate; it remains in `latency_compare.py`.
 - **Update (Dec 4, user call):** live development stays on Groq's **free tier** for now (no Dev tier yet; revisit if the daily cap blocks work). When it's spent, `BUMBLEBEE_LLM=cerebras` keeps behaviour testing going (V2V p50 920 vs 639 ms on Groq).
+
+### D-018 · Waitlist page in `site/` (Day 3)
+- **Context:** a public page to show the idea before v1 ships, built in the same repo.
+- **Decision:** Next.js 15 + Tailwind 4 + motion in `site/`. Components from reactbits.dev's registry (RotatingText, CountUp, DotGrid, ScrollVelocity, GradualBlur), copied into `src/components/reactbits/`. 21st.dev's registry now needs a sign-in, so nothing from it yet. Signups go to Redis (`REDIS_URL`) in production and `.data/db.json` locally, with referral codes, and optional Resend notifications.
+- **Product call:** the name and mascot belong to the user. "Bumblebee" is only the default: renaming it on the page renames the nav, hero, poster and footer wordmark, and the signup stores the name and mascot they picked. Brief and references: `site/DESIGN.md`.
+- **Honesty rule:** every number on the page comes from `docs/analysis/` and says what it measures; unbuilt features are labelled "In the build" or "Planned".
+
