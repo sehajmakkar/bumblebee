@@ -144,6 +144,7 @@ class VPIOOutputTransport(BaseOutputTransport):
         super().__init__(params)
         self._eng = engine
         self._play_until = 0.0  # monotonic time when everything scheduled so far finishes
+        self.on_flush = None  # optional callback(pipeline-clock ns) after a barge-in flush
 
     async def start(self, frame: StartFrame):
         await super().start(frame)
@@ -171,6 +172,8 @@ class VPIOOutputTransport(BaseOutputTransport):
         await super().process_frame(frame, direction)
         if isinstance(frame, InterruptionFrame):
             self._eng.player.stop()  # drops every scheduled buffer → silence now (barge-in)
+            if self.on_flush:
+                self.on_flush(self.get_clock().get_time())  # barge-in meter (Lesson 09)
             self._eng.player.play()
             self._play_until = 0.0
 

@@ -29,6 +29,7 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.config import ROOT, load_config
 from bumblebee.hotkey import setup_hotkey
+from bumblebee.pipeline.bargein_meter import BargeInMeter
 from bumblebee.pipeline.echo_guard import (
     BotSpeech,
     BotSpeechTracker,
@@ -153,6 +154,9 @@ def build_task(cfg: dict) -> PipelineWorker:
     )
 
     latency = UserBotLatencyObserver()
+    bargein = BargeInMeter(ROOT / "logs" / "bargein.jsonl", RUN_ID, cfg["vad"]["start_secs"])
+    if hasattr(transport.output(), "on_flush"):  # VPIO only; PyAudio has no flush hook
+        transport.output().on_flush = bargein.flushed
 
     @latency.event_handler("on_latency_breakdown")
     async def on_breakdown(_observer, breakdown):
@@ -176,7 +180,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             audio_out_sample_rate=a["out_sample_rate"],
             enable_metrics=True,  # services report TTFB → feeds the latency breakdown
         ),
-        observers=[latency],
+        observers=[latency, bargein],
         enable_rtvi=False,  # RTVI is a client/UI protocol; we have no client yet
         idle_timeout_secs=None,  # don't auto-quit when you go quiet
     )
