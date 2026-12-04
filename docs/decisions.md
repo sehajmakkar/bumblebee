@@ -21,6 +21,8 @@ Each entry should be retellable in an interview: what we chose, what we didn't, 
 | D-015 | 2026-12-04 | End of turn = Smart Turn v3 + transcript punctuation check; fallback 3 s → 1.5 s | Decided (to measure on Day 5) |
 | D-012 | 2026-12-02 | Echo: Apple VPIO AEC transport; text-level guard as optional backstop | Decided |
 | D-018 | 2026-12-04 | Waitlist page in `site/`: Next.js + reactbits, the assistant's name and mascot are the visitor's | Decided |
+| D-018 | 2026-12-05 | Interrupted replies saved as the whole sentences heard; stay on qwen, not Gemini | Decided (Day 4) |
+| D-019 | 2026-12-05 | Persona v5: reply length matched to question type; LLM output cap 256 → 400 | Decided (Day 4) |
 
 ---
 
@@ -139,3 +141,15 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Product call:** the name and mascot belong to the user. "Bumblebee" is only the default: renaming it on the page renames the nav, hero, poster and footer wordmark, and the signup stores the name and mascot they picked. Brief and references: `site/DESIGN.md`.
 - **Honesty rule:** every number on the page comes from `docs/analysis/` and says what it measures; unbuilt features are labelled "In the build" or "Planned".
 
+
+### D-018 · Interrupted replies: save the whole sentences heard; keep qwen (Day 4)
+- **Context:** C-015. Pipecat saves only the words heard on a barge-in; qwen copies those fragments and replies shrink to nothing.
+- **Options measured (Groq replays, 5–6 calls each):** heard fragment (Pipecat default) 5/5 and 6/6 collapsed · everything generated 0/6 collapsed but 4/6 Roman (unheard bad text saved) · **whole sentences heard 0/6 collapsed, 0/6 Roman** · switch to Gemini 3.5 flash-lite: 0/15 collapsed in replay, 0/9 live, but LLM p50 1,087 ms and max 5.4 s.
+- **Chosen:** keep qwen on Groq; history keeps the whole sentences you heard (first generated sentence if none; nothing if the LLM hadn't finished one), back-to-back user turns merged. Decided from punctuation, because a cancelled LLM still emits its end frame.
+- **Live:** 15 turns, 4 barge-ins, 0 collapsed, 0 Roman, V2V p50 0.68 s.
+- **Why not Gemini:** the quality win costs +1 s p50 and a 5 s tail; it stays the vision/planning model for P3/P4.
+
+### D-019 · Persona v5: reply length by question type; output cap 400 (Day 4)
+- **Context:** "one sentence, two at most, < 25 words" made explanations feel clipped ("एक-एक line क्यों बोल रहे हो?"); replay showed it was the persona, not history (~2 sentences with or without history).
+- **Chosen:** one line for small talk, 2–3 short sentences for explain questions, 4–5 (< 90 words) for "detail"/"समझाओ", "और" = continue. Cap 256 cut 3/3 "detail" answers mid-sentence → 400 (still under Groq's 1,000 output tokens/min).
+- **Measured:** detail 4/4 complete (98 words, max 244 tokens); explain 69 words median (overshoots "< 50"). Check live.

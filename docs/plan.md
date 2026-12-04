@@ -3,16 +3,17 @@
 **Ship date: Wed Dec 10.** Full-day sessions, with **2 X posts every day** (midday `/post`, evening `/wrap`).
 Rule: each day ends with something you can **demo or measure**. When a day slips, cut a stretch item first and never cut measurement. Scope cuts are listed in D-010.
 
-## Status at end of Day 3 (Thu Dec 4)
+## Status (Day 4, Fri Dec 5, in progress)
 | Day | Build tasks | Routine (devlog · concept notes · 2 posts) | Notes |
 |---|---|---|---|
 | 1 · Dec 2 | ✅ 4/4 | ✅ devlog · 📝 notes 01–06 + 19 (your words pending) · ✅ 2 post drafts | voice loop landed a day early |
 | 2 · Dec 3 | ✅ 4/4 (D-008 mixed script + persona v2 done in Dec 4 catch-up) | ✅ devlog · ✅ 2 post drafts · notes: 04–06 + 19 already written | most of the day went to unplanned AEC (VPIO) |
 | 3 · Dec 4 | ✅ 6/6, Phase 1 exit passed | ✅ devlog · 📝 notes 07–09 (your words pending) · 🟡 evening post only (midday skipped) | **p50 0.64 s** (Groq) · barge-in **5 ms** VAD→silence · 0 silent turns |
+| 4 · Dec 5 | 🟡 0/3 STT-bench tasks yet; pulled forward from Day 5: interrupted-reply history fix (C-015 ✅), Gemini live test, persona v5 length rules | – | **p50 0.68 s / p95 0.76 s** (Groq, 15 turns) · 0/15 collapsed or Roman after the fix |
 
 **Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture.
 **Debt to clear:** your own words for concept notes 01–09 + 19.
-**Open from live runs (for Day 5):** backchannels ("हाँ") interrupt the bot via the transcript ~1 s late, interrupted-reply fragments pollute the history, LLM Hindi quality (Roman drift on a Roman history, invented words), Groq free-tier daily cap (C-012).
+**Open from live runs (for Day 5):** backchannels ("हाँ", "अच्छा", "जी") interrupt the bot via the transcript ~1 s late; "और" alone ends a turn; a transcript-ended turn cut in while the user kept talking (02:10); other scripts leak into replies (Bengali, Korean, Cyrillic); occasional Groq TTFT spikes (3–5 s); Groq free-tier limits (C-012). ~~Interrupted-reply fragments pollute the history~~ fixed Day 4 (C-015).
 
 | Day | Date | Theme | Midday post hook | Evening post hook |
 |---|---|---|---|---|

@@ -41,3 +41,17 @@ Also in the replay: a Korean word ("우선") in a Devanagari reply, the same kin
 - Keep the heard-sentences rule (C-015 resolved pending more runs).
 - Persona: answer explain/what-is/how questions in 2–3 sentences, and "detail"/"समझाओ" in 4–6; keep one line for chit-chat and confirmations. Re-check the 256-token cap (Devanagari ≈ 50–80 words) before allowing 4–6 sentences. Measure with a length check in `persona_check`.
 - "और" on its own as a full user turn = "go on". Feeds the Day 5 endpointing/filler work.
+
+## Follow-up: persona v5 length rules (Dec 5)
+Persona now matches length to the question: one line for small talk, 2–3 short sentences (< 50 words) for explain questions, 4–5 (< 90 words) for "detail"/"समझाओ", and "और" = continue with new points. Groq, single message, 4–5 calls each (`scratchpad/len_check.py`):
+
+| Question | Old persona | v5, cap 256 | v5 (< 90 words), cap 400 |
+|---|---|---|---|
+| small talk | 1 sentence | 1 sentence, 5 words | 1–2 sentences, 11 words |
+| "event loop क्या होता है?" | 2 sentences, 26 words | 3–4 sentences, 59 words | 3–6 sentences, 69 words |
+| "detail में समझाओ" | 2 sentences, 32 words | **3/3 cut at 256 tokens** (finish = length) | 4/4 complete, 98 words, max 244 tokens |
+
+- The 256-token cap would have cut "detail" answers mid-sentence (spoken cut-off, C-015-shaped). Caps raised to 400 on Groq, Cerebras and Gemini, still under Groq's 1,000 output tokens/min.
+- qwen overshoots the word limits a bit (explain median 69 vs "< 50"). Acceptable for now; check live.
+- Other scripts keep leaking: Cyrillic "приоритет" (1/5) and Korean "우선" in replays, Bengali "বলো" on Gemini. Candidate: a stream filter that drops or flags non-Devanagari/Latin words (Day 5).
+- The test burst hit Groq's free-tier limits (ITPM 7,000, OTPM 1,000); run long replays on Cerebras.
