@@ -13,10 +13,19 @@ The other direction (Dec 5 02:25): Smart Turn said COMPLETE on a bare "और" a
 answered while the user was still thinking. So when the turn would end on a trailing filler
 ("और", "मतलब", "तो"…), hold it for `filler_hold_secs`: if the user speaks again the turn
 continues; if not, it ends anyway (then "और" alone means "go on").
+
+Dec 6 (mock interview, ~10 cut-offs while thinking aloud):
+- Sarvam ends almost every final with "।", so "ends in ।" is no evidence the thought is done.
+  The transcript override now waits `statement_grace_secs` (0.8 s) after a "।"/"." ending;
+  a "?" still ends the turn after `grace_secs` (0.25 s): questions are clearly finished.
+- When the bot's last reply asked a question, you're answering, and answers come with
+  thinking pauses. Turns of 3+ words then wait `answer_hold_secs` more. Short answers
+  ("हाँ", "नहीं यार") don't: there's nothing left to think about.
 """
 
 import asyncio
 import re
+from collections.abc import Callable
 
 from loguru import logger
 from pipecat.frames.frames import TranscriptionFrame, VADUserStartedSpeakingFrame
@@ -84,25 +93,51 @@ def sounds_finished(text: str) -> bool:
 
 
 class HinglishTurnStopStrategy(TurnAnalyzerUserTurnStopStrategy):
-    def __init__(self, *, grace_secs: float = 0.25, filler_hold_secs: float = 1.0, **kwargs):
+    def __init__(
+        self,
+        *,
+        grace_secs: float = 0.25,
+        statement_grace_secs: float = 0.8,
+        filler_hold_secs: float = 1.0,
+        answer_hold_secs: float = 0.0,
+        bot_asked: Callable[[], bool] | None = None,
+        **kwargs,
+    ):
         super().__init__(**kwargs)
         self._grace_secs = grace_secs
+        self._statement_grace_secs = statement_grace_secs
         self._grace: asyncio.Task | None = None
         self._hold_secs = filler_hold_secs
+        self._answer_hold_secs = answer_hold_secs
+        self._bot_asked = bot_asked or (lambda: False)
         self._hold: asyncio.Task | None = None
         self._held = False  # one hold per stretch of silence
 
+    def _hold_for(self) -> tuple[float, str]:
+        """How much longer to wait before ending this turn, and why (0 = end now)."""
+        if self._hold_secs > 0 and trails_off(self._text):
+            return self._hold_secs, "trailing filler"
+        if (
+            self._answer_hold_secs > 0
+            and len(WORD.findall(self._text)) >= 3
+            and not self._text.rstrip().endswith("?")  # you asked back: that's finished
+            and self._bot_asked()
+        ):
+            return self._answer_hold_secs, "answering the bot's question"
+        return 0.0, ""
+
     async def report_user_turn_stopped(self, **kwargs):
-        if self._hold_secs > 0 and not self._held and trails_off(self._text):
+        secs, why = (0.0, "") if self._held else self._hold_for()
+        if secs > 0:
             self._held = True
-            logger.info(f"⏸️ trailing filler, holding the turn {self._hold_secs}s: {self._text!r}")
-            self._hold = asyncio.create_task(self._end_after_hold(kwargs))
+            logger.info(f"⏸️ {why}, holding the turn {secs}s: {self._text!r}")
+            self._hold = asyncio.create_task(self._end_after_hold(secs, kwargs))
             return
         await super().report_user_turn_stopped(**kwargs)
 
-    async def _end_after_hold(self, kwargs: dict):
+    async def _end_after_hold(self, secs: float, kwargs: dict):
         try:
-            await asyncio.sleep(self._hold_secs)
+            await asyncio.sleep(secs)
         except asyncio.CancelledError:
             return
         if self._turn_complete:  # VAD start in the meantime would have cleared it
@@ -123,8 +158,10 @@ class HinglishTurnStopStrategy(TurnAnalyzerUserTurnStopStrategy):
             self._grace = asyncio.create_task(self._end_after_grace(frame.text))
 
     async def _end_after_grace(self, text: str):
+        # "?" = clearly finished; "।"/"." = Sarvam's default ending, so give the thought time
+        secs = self._grace_secs if text.rstrip().endswith("?") else self._statement_grace_secs
         try:
-            await asyncio.sleep(self._grace_secs)
+            await asyncio.sleep(secs)
         except asyncio.CancelledError:
             return
         logger.info(f"⏹️ turn ended by transcript (Smart Turn said INCOMPLETE): {text!r}")

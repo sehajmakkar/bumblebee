@@ -19,8 +19,10 @@ stop_secs = 0.2           # silence this long → "stopped" (then Smart Turn dec
 
 [turn]                    # end of turn = Smart Turn v3 + transcript punctuation (hinglish_turn.py)
 smart_turn_fallback_secs = 1.5   # max silence before Smart Turn ends a turn it thinks is INCOMPLETE (was 3.0)
-transcript_grace_secs = 0.25     # final transcript ends in ?/।/. (not a filler) → end turn after this much more silence
+transcript_grace_secs = 0.25     # Smart Turn said INCOMPLETE but the transcript ends in "?" → end after this much more silence
+statement_grace_secs = 0.8       # …ends in "।"/"." instead: Sarvam adds "।" to almost everything, so wait longer (Dec 6, was 0.25)
 filler_hold_secs = 1.0          # turn would end on a filler ("और", "मतलब") → wait this long for more speech (0 = off)
+answer_hold_secs = 0.6          # the bot just asked you something and your answer is 3+ words → wait this long for more (0 = off)
 backchannel_filter = true       # "हाँ"/"अच्छा"/"जी" while the bot speaks don't interrupt (transcript-started turns only)
 
 [echo_guard]              # C-003: text-level backstop. Needed with "pyaudio"; optional with "vpio" (AEC)

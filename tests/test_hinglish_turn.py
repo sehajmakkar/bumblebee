@@ -101,3 +101,66 @@ def test_finished_sentence_is_not_held():
         assert len(stops) == 1
 
     asyncio.run(go())
+
+
+# --- answer mode (Dec 6): the bot asked a question, so your answer gets thinking time -----
+
+
+def _answer_strategy(asked: bool) -> tuple[HinglishTurnStopStrategy, list[float]]:
+    s = HinglishTurnStopStrategy(
+        turn_analyzer=_StubAnalyzer(),
+        filler_hold_secs=0,
+        answer_hold_secs=0.05,
+        bot_asked=lambda: asked,
+    )
+    stops: list[float] = []
+
+    async def stopped(_s, *args, **kwargs):
+        stops.append(1)
+
+    s.add_event_handler("on_user_turn_stopped", stopped)
+    return s, stops
+
+
+@pytest.mark.parametrize(
+    ("asked", "text", "held"),
+    [
+        (True, "जितना मुझे याद है, var जो होता है।", True),  # answering: wait for more
+        (True, "हाँ यार।", False),  # short answer: nothing left to think about
+        (True, "तुम ही बताओ क्या होता है?", False),  # asked back: finished
+        (False, "जितना मुझे याद है, var जो होता है।", False),  # not answering anything
+    ],
+)
+def test_answer_hold(asked, text, held):
+    async def go():
+        s, stops = _answer_strategy(asked)
+        s._text, s._turn_complete = text, True
+        await s.report_user_turn_stopped()
+        assert (stops == []) == held
+        await asyncio.sleep(0.1)
+        assert len(stops) == 1  # held turns still end if you stay quiet
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize(("text", "min_wait"), [("var क्या होता है?", 0.0), ("var जो होता है।", 0.05)])
+def test_override_waits_longer_after_danda_than_question(text, min_wait):
+    async def go():
+        s = HinglishTurnStopStrategy(
+            turn_analyzer=_StubAnalyzer(),
+            grace_secs=0.0,
+            statement_grace_secs=0.05,
+            filler_hold_secs=0,
+        )
+        stops: list[float] = []
+
+        async def stopped(_s, *args, **kwargs):
+            stops.append(asyncio.get_running_loop().time())
+
+        s.add_event_handler("on_user_turn_stopped", stopped)
+        s._text = text
+        t0 = asyncio.get_running_loop().time()
+        await s._end_after_grace(text)
+        assert len(stops) == 1 and stops[0] - t0 >= min_wait
+
+    asyncio.run(go())
