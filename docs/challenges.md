@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-018 · Replies collapse to "Arrow" during a quiz (Day 5) [fix built, live test pending]
+- **Symptom:** after one interrupted answer, the bot said "ठीक है, अगला सवाल है।" and stopped. Then it said "Arrow functions … में कौन सा अंतर" and stopped mid-question, then "Arrow", "Arrow functions", "Arrow" while you asked "क्या कह रहे हो?" three times.
+- **Root cause:** qwen on Groq ended replies early (`finish_reason=stop`; replay 4/5 at that turn, the same with raw reasoning output, so nothing was hidden). Each fragment went into history, and the model copies its own past shape (C-015), so every reply got shorter. The spiral started from a teaser sentence saved after an interruption (heard-only history: 2/4 cut-short replies vs 0/4 with the generated text).
+- **Fix:** replies that don't end in । ? ! . stay out of history; the two user turns merge, so the model answers fresh (7de884d).
+- **Lesson:** in a chat loop the model's output is also its next input. One bad reply is a glitch; the same reply saved in history becomes a few-shot example of how to behave. Guard what goes *into* history, not only what comes out of the model.
+
 ### C-017 · Loud backchannels still kill the reply (Day 5) [fix built, live test pending]
 - **Symptom:** while the bot explained something, saying "हाँ" or "अच्छा" a little louder cut it off mid-sentence and it started answering "हाँ". Dec 6 02:32: 1 of 10 backchannels.
 - **Root cause:** two paths start a turn while the bot talks. The transcript path was already filtered (D-020). The VAD path wasn't: VAD only knows "speech started", and starting the turn broadcasts an InterruptionFrame that cancels the LLM and TTS and drops the queued audio. Once that's done there's nothing left to resume.
