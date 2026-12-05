@@ -42,3 +42,29 @@ def spoken(texts: list[str]) -> list[str]:
 
 def test_streamed_tokens_filtered_and_all_foreign_tokens_dropped():
     assert spoken(["हाँ भाई, ", "বলো", ", क्या", " करना है?"]) == ["हाँ भाई, ", ", क्या", " करना है?"]
+
+
+# --- markdown (Dec 6 replay: "`var`, `let`, और `const`") ----------------------------------
+
+from bumblebee.pipeline.script_filter import strip_markdown  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("`var`, `let`, और `const` में क्या अंतर है?", "var, let, और const में क्या अंतर है?"),
+        ("**closure** एक function है", "closure एक function है"),
+        ("## Event loop", " Event loop"),
+        ("C# और F# दोनों", "C# और F# दोनों"),
+        ("issue #12", "issue 12"),  # spoken "issue 12": fine
+    ],
+)
+def test_markdown_stripped(text, expected):
+    assert strip_markdown(text)[0] == expected
+
+
+def test_markdown_across_tokens():  # the replay's tokens: spaces survive, "C"+"#" kept
+    assert "".join(spoken(["अगला सवाल:", " `", "var", "`,", " `", "let", "`"])) == (
+        "अगला सवाल: var, let"
+    )
+    assert "".join(spoken(["C", "#", " सीखो"])) == "C# सीखो"
