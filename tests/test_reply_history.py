@@ -118,3 +118,53 @@ def test_recorder_snapshots_on_interruption():
 def test_recorder_ignores_finished_turn_without_interruption():
     frames = [LLMFullResponseStartFrame(), LLMTextFrame("ठीक है।"), LLMFullResponseEndFrame()]
     assert recorded(frames) == ""
+
+
+# --- replies the LLM stopped mid-sentence (Dec 6 03:19, the "Arrow" spiral) -----------------
+
+import pytest  # noqa: E402
+
+from bumblebee.pipeline.reply_history import drop_unfinished, finished  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "text, done",
+    [
+        ("Arrow", False),
+        ("Arrow functions और normal functions में कौन सा अंतर", False),
+        ("ठीक है, अगला सवाल है।", True),
+        ("event loop क्या होता है?", True),
+        ('उसने कहा "ठीक है।"', True),
+        ("Python 3.12", False),
+        ("", False),
+    ],
+)
+def test_finished(text, done):
+    assert finished(text) is done
+
+
+def _ctx(*pairs):
+    from pipecat.processors.aggregators.llm_context import LLMContext
+
+    return LLMContext([{"role": r, "content": c} for r, c in pairs])
+
+
+def test_unfinished_reply_is_dropped_and_turns_merge():
+    ctx = _ctx(("user", "बोलो।"), ("assistant", "Arrow"))
+    assert drop_unfinished(ctx, "Arrow")
+    ctx.add_message({"role": "user", "content": "क्या कह रहे हो?"})
+    assert merge_user_turns(ctx.get_messages()) == [
+        {"role": "user", "content": "बोलो। क्या कह रहे हो?"}
+    ]
+
+
+def test_finished_reply_stays():
+    ctx = _ctx(("user", "और पूछो"), ("assistant", "event loop क्या होता है?"))
+    assert not drop_unfinished(ctx, "event loop क्या होता है?")
+    assert len(ctx.get_messages()) == 2
+
+
+def test_other_reply_is_left_alone():  # the last assistant message isn't the one we heard about
+    ctx = _ctx(("user", "hi"), ("assistant", "नमस्ते"))
+    assert not drop_unfinished(ctx, "Arrow")
+    assert len(ctx.get_messages()) == 2

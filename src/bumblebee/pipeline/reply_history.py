@@ -175,3 +175,33 @@ class UserTurnMerger(FrameProcessor):
             if kept != msgs:
                 frame.context.set_messages(kept)
         await self.push_frame(frame, direction)
+
+
+def finished(text: str) -> bool:
+    """Does the reply end like a sentence (। ? ! .), ignoring closing quotes and brackets?"""
+    t = text.strip().rstrip("\"'”’)]")
+    return bool(t) and t[-1] in "।?!."
+
+
+def drop_unfinished(context: LLMContext, spoken: str) -> bool:
+    """Keep a reply the LLM stopped mid-sentence out of history. Returns True if dropped.
+
+    Dec 6 03:19: Groq returned `finish_reason=stop` after "Arrow functions … में कौन सा
+    अंतर" (no "है?"). Saved in history, the next replies copied it and shrank: "Arrow",
+    "Arrow functions", "Arrow". Replay: the same context gave 4/5 cut replies; a clean one
+    0/4. Dropping it leaves two user turns in a row, which UserTurnMerger joins, so the model
+    answers both fresh instead of continuing its own fragment.
+    """
+    if not spoken.strip() or finished(spoken):
+        return False
+    msgs = list(context.get_messages())
+    for i in range(len(msgs) - 1, -1, -1):
+        m = msgs[i]
+        if isinstance(m, dict) and m.get("role") == "assistant":
+            if " ".join(str(m.get("content", "")).split()) != " ".join(spoken.split()):
+                return False  # not the reply we were told about: leave history alone
+            del msgs[i]
+            context.set_messages(msgs)
+            logger.warning(f"🧹 reply stopped mid-sentence, kept out of history: {spoken!r}")
+            return True
+    return False

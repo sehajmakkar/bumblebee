@@ -42,7 +42,12 @@ from bumblebee.pipeline.hinglish_turn import HinglishTurnStopStrategy
 from bumblebee.pipeline.input_recorder import InputRecorder
 from bumblebee.pipeline.mic_gate import MicGate
 from bumblebee.pipeline.reply_guard import EmptyReplyGuard
-from bumblebee.pipeline.reply_history import ReplyRecorder, UserTurnMerger, fix_context
+from bumblebee.pipeline.reply_history import (
+    ReplyRecorder,
+    UserTurnMerger,
+    drop_unfinished,
+    fix_context,
+)
 from bumblebee.pipeline.script_filter import ScriptFilter
 from bumblebee.pipeline.think_filter import ThinkFilter
 from bumblebee.pipeline.turn_capture import TurnCapture
@@ -177,6 +182,8 @@ def build_task(cfg: dict) -> PipelineWorker:
         generated = recorder.take()
         if fix_history and message.interrupted:
             fix_context(context, message.content, generated)
+        elif not message.interrupted and message.content:
+            drop_unfinished(context, message.content)  # "Arrow" spiral, Dec 6 03:19
 
     # Endpointing's silent failure: you start again right after the turn closed (cut-off)
     cutoffs = CutoffMeter(ROOT / "logs" / "cutoffs.jsonl", RUN_ID)
