@@ -1,5 +1,5 @@
 # 09 · Barge-in and cancellation
-*Taught: Day 3 · Used in: `src/bumblebee/transports/vpio.py`, `src/bumblebee/pipeline/bargein_meter.py`*
+*Taught: Day 3, pause-then-decide Day 5 · Used in: `src/bumblebee/transports/vpio.py`, `src/bumblebee/pipeline/bargein_meter.py`, `src/bumblebee/pipeline/backchannel.py`*
 
 ## In my words
 > TODO (user): 2–4 lines, as if explaining it to an interviewer.
@@ -23,12 +23,52 @@ Barge-in means the user can talk over the bot and the bot stops at once, like a 
 
 ## In Bumblebee
 - The meter counts only downstream frames: `VADProcessor.broadcast_frame()` creates two instances (up + down), which logged a fake row before every real one (C-014).
-- A barge-in with no transcribed words = likely false (noise, cough). Short backchannels ("हाँ") can still interrupt via the transcript, ~1 s late: Day 5 filter.
+- A barge-in with no transcribed words = likely false (noise, cough). Short backchannels ("हाँ") arriving as a transcript are filtered (D-020); loud ones VAD catches are paused, not flushed (D-026).
 - `EmptyReplyGuard` treats an interruption as "spoke": silence after a barge-in is correct.
+
+## Day 5: pause, then decide (D-026)
+**Problem:** VAD knows only "speech started", with no words. Starting a turn broadcasts the `InterruptionFrame`, which cancels the LLM + TTS and drops the queued audio, so a loud "हाँ" killed the reply before the words could show it was only a backchannel. Once it's flushed there's nothing to resume. Waiting for the transcript before going silent would push barge-in from ~5 ms to ~1 s.
+
+**Idea:** barge-in is two decisions with different deadlines. *Go silent* must be instant; *throw the reply away* can wait for the words. So make the first step reversible.
+
+```mermaid
+flowchart LR
+    v["VAD: you speak<br/>while bot talks"] --> p["PAUSE speaker<br/>(~5 ms, audio kept)"]
+    p -->|"transcript = हाँ / अच्छा"| r["resume from<br/>the same sample"]
+    p -->|"real words"| i["interrupt:<br/>cancel LLM+TTS, flush"]
+    p -->|"still talking 0.8 s"| i
+    p -->|"stopped, no words 1.0 s"| r
+    p -->|"reply ran out"| i
+```
+- `AVAudioPlayerNode.pause()` keeps scheduled buffers (`stop()` drops them).
+- New audio writes wait on an `asyncio.Event`, so the rest of the reply queues inside Pipecat and doesn't count as "bot stopped speaking".
+- "Interrupt" = `report_user_turn_started()`; the aggregator then broadcasts the usual `InterruptionFrame`.
+
+```python
+elif isinstance(frame, VADUserStartedSpeakingFrame) and self._player:
+    if self._bot_speaking and not self.paused:
+        self._player.pause()                       # silent now, nothing thrown away
+        self._paused_at = time.monotonic()
+        self._arm(self._max_speech, self._interrupt, "still talking")   # 0.8 s
+elif isinstance(frame, TranscriptionFrame):
+    if self._bot_speaking and is_backchannel(frame.text):
+        await self.trigger_reset_aggregation()     # "हाँ" never becomes a turn
+        if self.paused:
+            await self._resume("backchannel")      # player.play(), writes unblock
+    elif self.paused:
+        await self._interrupt(f"words {frame.text!r}")
+```
+
+**Trade-offs:** barge-in latency is unchanged (the pause *is* the silence). A backchannel costs a 0.5–1 s gap instead of the whole reply. A short real interruption ("रुको") starts its turn at the transcript, so the *next* reply may come ~1 s later.
+
+**Check:** why can't the pause use `player.stop()` and replay later? (Because `stop()` discards the scheduled buffers and the interruption cancels the TTS that would regenerate them: there's nothing left to replay.)
+
+**Interview line:** "Barge-in is two decisions with different deadlines: go silent within 200 ms, but only cancel once you have the words. I made the first step reversible, pausing instead of flushing, so a 'हाँ' resumes the reply and a real interruption still sounds instant."
 
 ## Code pointers
 - `src/bumblebee/transports/vpio.py`: `InterruptionFrame` → `player.stop()` → `on_flush`
-- `src/bumblebee/pipeline/bargein_meter.py`
+- `src/bumblebee/pipeline/bargein_meter.py` (pauses that resumed are tagged `resumed: true`)
+- `src/bumblebee/pipeline/backchannel.py`: `BackchannelUserTurnStartStrategy(player=…)`
 - `scripts/bargein_report.py`
 
 ## Interview questions

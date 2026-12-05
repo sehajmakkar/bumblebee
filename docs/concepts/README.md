@@ -1,7 +1,7 @@
 # Concept notes
 
 One file per concept: `NN-slug.md`, made from `_template.md`. Revise these before interviews.
-Each concept gets a crash lesson right before the code that uses it (see learning mode in CLAUDE.md). = it also gets a standalone lab.
+Each concept gets a crash lesson right before the code that uses it (see learning mode in CLAUDE.md), and **every crash lesson is saved here**: a new note, or a dated section in the concept it extends. = it also gets a standalone lab.
 
 | # | Concept | Day | Status |
 |---|---|---|---|
@@ -13,10 +13,10 @@ Each concept gets a crash lesson right before the code that uses it (see learnin
 | 06 | Pipecat: frames, processors, pipelines | 2 · Dec 3 | 📝 notes written · your words pending |
 | 07 | Measuring latency honestly: clocks, p50/p95 | 3 · Dec 4 | 📝 notes written · your words pending |
 | 08 | VAD and turn detection | 3 · Dec 4 | 📝 notes written · your words pending |
-| 09 | Barge-in and cancellation | 3 · Dec 4 | 📝 notes written · your words pending |
-| 10 | WER/CER, Hinglish normalization, code-switch errors | 4 · Dec 5 | ☐ |
-| 11 | How Whisper-style models work, and why code-switching is hard | 4 · Dec 5 | ☐ |
-| 12 | Endpointing: silence vs semantic vs prosody, the latency/cut-off trade-off | 5 · Dec 6 | ☐ |
+| 09 | Barge-in and cancellation (+ pause-then-decide, Dec 6) | 3 · Dec 4 | 📝 notes written · your words pending |
+| 10 | WER/CER, Hinglish normalization, code-switch errors | 4 · Dec 5 | 📝 notes written · your words pending |
+| 11 | How Whisper-style models work, and why code-switching is hard | 4 · Dec 5 | 📝 notes written · your words pending |
+| 12 | Endpointing: silence vs semantic vs prosody, the latency/cut-off trade-off | 5 · Dec 6 | 📝 notes written · your words pending |
 | 13 | macOS Accessibility API + TCC permissions | 6 · Dec 7 | ☐ |
 | 14 | Screenshots and vision models | 6 · Dec 7 | ☐ |
 | 15 | Tool calling, agent loops, risk gating | 7 · Dec 8 | ☐ |
