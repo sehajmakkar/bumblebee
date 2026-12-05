@@ -6,7 +6,8 @@ import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { brand, cursorColors, measured, type CursorColor } from "@/config/site";
 import { displayName, useAssistant } from "../assistant-provider";
 import { Stage } from "./stage";
-import painting from "@/assets/hero-caravaggio.jpg";
+import caravaggio from "@/assets/hero-caravaggio.jpg";
+import marble from "@/assets/hero-marble.jpg";
 import { WaitlistForm } from "./waitlist-form";
 
 export function Logo({ size = 22 }: { size?: number }) {
@@ -42,26 +43,47 @@ export function Nav() {
   );
 }
 
-export function Hero() {
+/*
+  Two hero paintings, same idea: the AI uses the (old) Mac for you while you
+  talk. `/` shows the Caravaggio, `/marble` the museum sculpture.
+  `mobile` is the phone crop: where the computer and its user are.
+*/
+const ART = {
+  caravaggio: {
+    src: caravaggio,
+    alt: "An oil painting: an automaton works a vintage computer by candlelight while a man lounges on a daybed, dictating.",
+    mobile: "object-[34%_center]",
+  },
+  marble: {
+    src: marble,
+    alt: "A marble sculpture in a gallery: a Roman figure reclines and talks while a marble robot beside him works a carved vintage computer.",
+    mobile: "object-[94%_center]",
+  },
+} as const;
+
+export type HeroArt = keyof typeof ART;
+
+export function Hero({ art = "caravaggio" }: { art?: HeroArt }) {
+  const a = ART[art];
   const { name } = useAssistant();
   const n = displayName(name);
   return (
     <section id="top" className="relative">
       {/*
-        The painting is the hero: an automaton works an old Mac by candlelight
-        while a man lounges and dictates. Copy sits top-left over the dark part
-        of the canvas (round 2 mock). Phones keep the Mac and the automaton.
+        The painting is the hero. Copy sits top-left in the dark band above the
+        figures. On phones the painting starts under the form so nothing
+        covers the figures.
       */}
       <div className="relative isolate h-[min(calc(100svh-56px),760px)] min-h-[560px] overflow-hidden md:h-[min(calc(100svh-56px),56.25vw)]">
         <div className="absolute inset-x-0 bottom-0 top-40 -z-10 md:top-0">
         <Image
-          src={painting}
-          alt="An oil painting: an automaton works a vintage computer by candlelight while a man lounges on a daybed, dictating."
+          src={a.src}
+          alt={a.alt}
           fill
           priority
           placeholder="blur"
           sizes="100vw"
-          className="object-cover object-[34%_center] md:object-center"
+          className={`object-cover ${a.mobile} md:object-center`}
         />
         <div aria-hidden className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-bg to-transparent md:hidden" />
         </div>
@@ -69,7 +91,7 @@ export function Hero() {
           aria-hidden
           className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgb(10_11_13/0.6),rgb(10_11_13/0)_55%),linear-gradient(0deg,#0a0b0d,rgb(10_11_13/0)_22%)]"
         />
-        <div className="mx-auto max-w-6xl px-5 pt-10 md:pt-[6vw]">
+        <div className="mx-auto max-w-6xl px-5 pt-10 md:pt-8">
           <div className="max-w-[640px]">
             <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-white/60">macOS · voice agent</p>
             <h1 className="mt-3 text-[clamp(38px,3.8vw,58px)] font-medium leading-[1.02] tracking-[-0.045em]">
