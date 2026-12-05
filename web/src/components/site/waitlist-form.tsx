@@ -52,7 +52,7 @@ export function WaitlistForm({ className = "" }: { className?: string }) {
       <div className="flex h-12 items-center gap-2">
         {joined ? (
           <p className="flex h-12 min-w-0 flex-1 items-center truncate rounded-full border border-white/15 bg-black/30 px-5 text-left text-[15px] text-fg-2 backdrop-blur-md">
-            On the list as&nbsp;<span className="truncate text-fg">{email}</span>
+            <span className="truncate text-fg">{email}</span>
           </p>
         ) : (
         <input

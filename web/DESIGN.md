@@ -34,7 +34,7 @@ Mac-native controls come from the Liquid Glass UI kit (liquidglass.onemorethink.
 |---|---|
 | Nav CTA, Apps CTAs | `GlassButton asChild` (tinted white / tinted graphite) |
 | Cursor colour picker | `GlassTabs` |
-| Waitlist Join | `GlassActionButton` with `sweep`: the page leans in while the request runs, then a ring opens from the button and "On the list as …" lands behind it. Greys only (`colors`), never the kit's rainbow palette. |
+| Waitlist Join | `GlassActionButton` with `sweep`: the page leans in while the request runs, then a ring opens from the button and the field turns into the email they joined with. Greys only (`colors`), never the kit's rainbow palette. |
 | Risk gate | `GlassSlideToConfirm` "Slide to say haan" (stands in for the spoken yes) |
 | FAQ | `GlassAccordion variant="tiles"` |
 
