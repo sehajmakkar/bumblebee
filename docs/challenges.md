@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-019 · Bot goes silent: ScriptFilter overwrote Pipecat's `_prev` link (Day 5) ✅ resolved
+- **Symptom:** Dec 6 03:58, right after the markdown filter shipped: hundreds of `ScriptFilter#0 exception: 'str' object has no attribute 'queue_frame'` per second, then `maximum recursion depth exceeded`; replies were generated but never spoken.
+- **Root cause:** I stored the last streamed character in `self._prev`. `FrameProcessor` uses `_prev` as its link to the processor before it, so the first frame pushed upstream went to a string. The error frame it raised is also pushed upstream, which failed again: the recursion. The unit tests only pushed downstream, so they passed.
+- **Fix:** renamed to `_last_char`. `tests/test_processor_attrs.py` now fails if any of our processors assigns to an attribute `FrameProcessor` itself uses (it fails on the old code).
+- **Lesson:** subclassing a framework class shares its namespace. Private-looking names (`_prev`, `_next`) are the most likely to collide, and a test that only exercises one direction of a bidirectional pipe can't see it.
+
 ### C-018 · Replies collapse to "Arrow" during a quiz (Day 5) [fix built, live test pending]
 - **Symptom:** after one interrupted answer, the bot said "ठीक है, अगला सवाल है।" and stopped. Then it said "Arrow functions … में कौन सा अंतर" and stopped mid-question, then "Arrow", "Arrow functions", "Arrow" while you asked "क्या कह रहे हो?" three times.
 - **Root cause:** qwen on Groq ended replies early (`finish_reason=stop`; replay 4/5 at that turn, the same with raw reasoning output, so nothing was hidden). Each fragment went into history, and the model copies its own past shape (C-015), so every reply got shorter. The spiral started from a teaser sentence saved after an interruption (heard-only history: 2/4 cut-short replies vs 0/4 with the generated text).
