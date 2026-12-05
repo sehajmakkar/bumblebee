@@ -60,15 +60,15 @@ class ScriptFilter(FrameProcessor):
         self._removed = 0
         self.total_removed = 0
         self._markdown = 0
-        self._prev = " "  # last character of the previous token (for "C" + "#")
+        self._last_char = " "  # last character of the previous token (for "C" + "#")
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, LLMTextFrame):
             original = frame.text
-            text, md = strip_markdown(original, self._prev)
+            text, md = strip_markdown(original, self._last_char)
             text, removed = keep_allowed(text)
-            self._prev = original[-1:] or self._prev
+            self._last_char = original[-1:] or self._last_char
             self._markdown += md
             self._removed += removed
             if md or removed:
