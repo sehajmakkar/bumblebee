@@ -63,26 +63,26 @@ interface App {
   depth: number;
 }
 
-const I = "size-[26px] text-white";
-const L = "size-[30px]";
+const I = "size-[1.625rem] text-white";
+const L = "size-[1.875rem]";
 
 export const APPS: App[] = [
   // Left mosaic
-  { id: "github", name: "GitHub", tier: "web", variant: "solid", color: "#24292F", logo: <GithubLogo className="size-[30px] text-white" />, side: "left", col: 1, row: 0, depth: 14 },
+  { id: "github", name: "GitHub", tier: "web", variant: "solid", color: "#24292F", logo: <GithubLogo className="size-[1.875rem] text-white" />, side: "left", col: 1, row: 0, depth: 14 },
   { id: "slack", name: "Slack", tier: "ax", variant: "glass", color: "#E01E5A", logo: <SlackLogo className={L} />, side: "left", col: 2, row: 3, depth: 10 },
-  { id: "linear", name: "Linear", tier: "ax", variant: "solid", color: "#5E6AD2", logo: <LinearLogo className="size-[28px] text-white" />, side: "left", col: 0, row: 6, depth: 18 },
+  { id: "linear", name: "Linear", tier: "ax", variant: "solid", color: "#5E6AD2", logo: <LinearLogo className="size-[1.75rem] text-white" />, side: "left", col: 0, row: 6, depth: 18 },
   { id: "notes", name: "Notes", tier: "native", variant: "solid", color: "#D9A520", logo: <StickyNote className={I} strokeWidth={1.8} />, side: "left", col: 1, row: 9, depth: 12 },
-  { id: "figma", name: "Figma", tier: "ax", variant: "glass", color: "#A259FF", logo: <FigmaLogo className="h-[30px] w-[20px]" />, side: "left", col: 4, row: 1, depth: 8 },
+  { id: "figma", name: "Figma", tier: "ax", variant: "glass", color: "#A259FF", logo: <FigmaLogo className="h-[1.875rem] w-[1.25rem]" />, side: "left", col: 4, row: 1, depth: 8 },
   { id: "terminal", name: "Terminal", tier: "native", variant: "solid", color: "#2A2C31", logo: <SquareTerminal className={I} strokeWidth={1.8} />, side: "left", col: 3, row: 5, depth: 11 },
   { id: "zoom", name: "Zoom", tier: "ax", variant: "glass", color: "#2196F3", logo: <ZoomLogo className={L} />, side: "left", col: 4, row: 8, depth: 9 },
-  { id: "notion", name: "Notion", tier: "ax", variant: "glass", color: "#9AA0A6", logo: <NotionLogo className="size-[28px] text-white" />, side: "left", col: 5, row: 3, depth: 6 },
-  { id: "dropbox", name: "Dropbox", tier: "ax", variant: "solid", color: "#0061FE", logo: <DropboxLogo className="size-[26px] text-white" />, side: "left", col: 6, row: 7, depth: 5 },
+  { id: "notion", name: "Notion", tier: "ax", variant: "glass", color: "#9AA0A6", logo: <NotionLogo className="size-[1.75rem] text-white" />, side: "left", col: 5, row: 3, depth: 6 },
+  { id: "dropbox", name: "Dropbox", tier: "ax", variant: "solid", color: "#0061FE", logo: <DropboxLogo className="size-[1.625rem] text-white" />, side: "left", col: 6, row: 7, depth: 5 },
   // Right mosaic
   { id: "google", name: "Google Workspace", tier: "web", variant: "glass", color: "#4285F4", logo: <GoogleLogo className={L} />, side: "right", col: 1, row: 1, depth: 14 },
-  { id: "airtable", name: "Airtable", tier: "web", variant: "glass", color: "#FCB400", logo: <AirtableLogo className="h-[26px] w-[31px]" />, side: "right", col: 0, row: 4, depth: 18 },
+  { id: "airtable", name: "Airtable", tier: "web", variant: "glass", color: "#FCB400", logo: <AirtableLogo className="h-[1.625rem] w-[1.9375rem]" />, side: "right", col: 0, row: 4, depth: 18 },
   { id: "calendar", name: "Calendar", tier: "native", variant: "solid", color: "#E5484D", logo: <CalendarDays className={I} strokeWidth={1.8} />, side: "right", col: 2, row: 7, depth: 11 },
   { id: "mail", name: "Mail", tier: "native", variant: "solid", color: "#2F7BF5", logo: <Mail className={I} strokeWidth={1.8} />, side: "right", col: 1, row: 10, depth: 13 },
-  { id: "discord", name: "Discord", tier: "ax", variant: "solid", color: "#5865F2", logo: <DiscordLogo className="h-[23px] w-[30px] text-white" />, side: "right", col: 4, row: 0, depth: 8 },
+  { id: "discord", name: "Discord", tier: "ax", variant: "solid", color: "#5865F2", logo: <DiscordLogo className="h-[1.4375rem] w-[1.875rem] text-white" />, side: "right", col: 4, row: 0, depth: 8 },
   { id: "reminders", name: "Reminders", tier: "native", variant: "solid", color: "#F28C28", logo: <ListChecks className={I} strokeWidth={1.8} />, side: "right", col: 3, row: 3, depth: 10 },
   { id: "analytics", name: "Google Analytics", tier: "web", variant: "glass", color: "#F9AB00", logo: <AnalyticsLogo className={L} />, side: "right", col: 4, row: 6, depth: 9 },
   { id: "music", name: "Music", tier: "native", variant: "solid", color: "#FA2D48", logo: <Music className={I} strokeWidth={1.8} />, side: "right", col: 6, row: 2, depth: 6 },
@@ -104,6 +104,9 @@ const BAND: { id: string; band: "top" | "bottom"; col: number; row: number }[] =
 const BY_ID = Object.fromEntries(APPS.map((t) => [t.id, t])) as Record<string, App>;
 
 // Mosaic geometry (px)
+// Mosaic geometry in px at the 16 px root; drawn in rem (`r`) so it grows
+// with the page's fluid root font size.
+const r = (px: number) => `${px / 16}rem`;
 const PITCH = 60;
 const CELL = 56;
 const TILE = 62;
@@ -159,26 +162,26 @@ function TileFace({ app, size, bobDelay, pinging, reduce }: { app: App; size: nu
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-x-1 -bottom-2 top-3 rounded-[20px] opacity-40 blur-xl transition-opacity duration-300 group-hover/tile:opacity-70"
+        className="pointer-events-none absolute inset-x-1 -bottom-2 top-3 rounded-[1.25rem] opacity-40 blur-xl transition-opacity duration-300 group-hover/tile:opacity-70"
         style={{ background: tint(app.color, solid ? 0.5 : 0.3) }}
       />
       <span
         aria-hidden
-        className={cn("pointer-events-none absolute inset-0 rounded-[18px] opacity-0", pinging && "animate-tile-ping")}
+        className={cn("pointer-events-none absolute inset-0 rounded-[1.125rem] opacity-0", pinging && "animate-tile-ping")}
         style={{ boxShadow: `0 0 0 2px ${tier.dot}` }}
       />
       <button
         type="button"
         aria-label={`${app.name}, through ${tier.label}`}
         className={cn(
-          "relative flex items-center justify-center overflow-hidden rounded-[18px] outline-none transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/tile:-translate-y-1 group-hover/tile:scale-[1.06] focus-visible:ring-2 focus-visible:ring-signal/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+          "relative flex items-center justify-center overflow-hidden rounded-[1.125rem] outline-none transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/tile:-translate-y-1 group-hover/tile:scale-[1.06] focus-visible:ring-2 focus-visible:ring-signal/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
           solid
-            ? "shadow-[inset_0_1px_0_rgba(255,255,255,0.3),inset_0_0_0_1px_rgba(255,255,255,0.12),0_12px_28px_-12px_rgba(0,0,0,0.8)]"
-            : "border border-white/[0.12] bg-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_12px_28px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl backdrop-saturate-150",
+            ? "shadow-[inset_0_1px_0_rgba(255,255,255,0.3),inset_0_0_0_1px_rgba(255,255,255,0.12),0_12px_28px_-0.75rem_rgba(0,0,0,0.8)]"
+            : "border border-white/[0.12] bg-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_12px_28px_-0.75rem_rgba(0,0,0,0.8)] backdrop-blur-xl backdrop-saturate-150",
         )}
         style={{
-          width: size,
-          height: size,
+          width: r(size),
+          height: r(size),
           background: solid ? `linear-gradient(160deg, ${tint(app.color, 0.85)} 0%, ${app.color} 55%)` : undefined,
         }}
       >
@@ -190,10 +193,10 @@ function TileFace({ app, size, bobDelay, pinging, reduce }: { app: App; size: nu
         <span className="relative flex items-center justify-center">{app.logo}</span>
       </button>
       {/* Tag: the app and how it's driven */}
-      <span className="pointer-events-none absolute left-1/2 top-full z-10 mt-2.5 flex -translate-x-1/2 translate-y-1 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-[#16171a]/90 px-2.5 py-1 text-[12px] font-medium text-fg opacity-0 shadow-[0_8px_20px_-8px_rgba(0,0,0,0.8)] backdrop-blur-xl transition-[opacity,transform] duration-200 group-hover/tile:translate-y-0 group-hover/tile:opacity-100 group-focus-within/tile:translate-y-0 group-focus-within/tile:opacity-100">
+      <span className="pointer-events-none absolute left-1/2 top-full z-10 mt-2.5 flex -translate-x-1/2 translate-y-1 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-[#16171a]/90 px-2.5 py-1 text-[0.75rem] font-medium text-fg opacity-0 shadow-[0_8px_20px_-0.5rem_rgba(0,0,0,0.8)] backdrop-blur-xl transition-[opacity,transform] duration-200 group-hover/tile:translate-y-0 group-hover/tile:opacity-100 group-focus-within/tile:translate-y-0 group-focus-within/tile:opacity-100">
         <span className="size-1.5 rounded-full" style={{ background: tier.dot }} />
         {app.name}
-        <span className="font-mono text-[11px] text-fg-3">{tier.label}</span>
+        <span className="font-mono text-[0.6875rem] text-fg-3">{tier.label}</span>
       </span>
     </div>
   );
@@ -338,18 +341,18 @@ export function Apps() {
     const w = 9 * BAND_PITCH;
     const h = 3 * BAND_PITCH;
     return (
-      <div className="relative mx-auto h-[144px] w-full overflow-hidden">
-        <div className="absolute left-1/2 top-0 -translate-x-1/2" style={{ width: w, height: h }}>
+      <div className="relative mx-auto h-[9rem] w-full overflow-hidden">
+        <div className="absolute left-1/2 top-0 -translate-x-1/2" style={{ width: r(w), height: r(h) }}>
           <div className="absolute inset-0" style={bandMask(band)}>
             {BAND_CELLS[band].map((cell) => (
               <span
                 key={`${cell.c}:${cell.r}`}
-                className={cn("absolute rounded-[6px] bg-white/[0.05]", cell.twinkle !== null && !reduce && "animate-tile-twinkle")}
+                className={cn("absolute rounded-[0.375rem] bg-white/[0.05]", cell.twinkle !== null && !reduce && "animate-tile-twinkle")}
                 style={{
-                  left: (cell.c + 4) * BAND_PITCH + (BAND_PITCH - BAND_CELL) / 2,
-                  top: cell.r * BAND_PITCH + (BAND_PITCH - BAND_CELL) / 2,
-                  width: BAND_CELL,
-                  height: BAND_CELL,
+                  left: r((cell.c + 4) * BAND_PITCH + (BAND_PITCH - BAND_CELL) / 2),
+                  top: r(cell.r * BAND_PITCH + (BAND_PITCH - BAND_CELL) / 2),
+                  width: r(BAND_CELL),
+                  height: r(BAND_CELL),
                   opacity: cell.o,
                   animationDelay: cell.twinkle !== null ? `${cell.twinkle}s` : undefined,
                 }}
@@ -360,7 +363,7 @@ export function Apps() {
             <div
               key={b.id}
               className="absolute"
-              style={{ left: (b.col + 4) * BAND_PITCH + (BAND_PITCH - BAND_TILE) / 2, top: b.row * BAND_PITCH + (BAND_PITCH - BAND_TILE) / 2 }}
+              style={{ left: r((b.col + 4) * BAND_PITCH + (BAND_PITCH - BAND_TILE) / 2), top: r(b.row * BAND_PITCH + (BAND_PITCH - BAND_TILE) / 2) }}
             >
               <motion.div {...tileIn(k + (band === "bottom" ? 4 : 0))}>
                 <TileFace app={BY_ID[b.id]} size={BAND_TILE} bobDelay={k * 0.9 + (band === "bottom" ? 0.4 : 0)} pinging={false} reduce={reduce} />
@@ -376,7 +379,7 @@ export function Apps() {
     <section
       ref={sectionRef}
       id="apps"
-      className="relative flex w-full scroll-mt-14 flex-col items-center justify-center overflow-hidden border-t border-line lg:min-h-[860px]"
+      className="relative flex w-full scroll-mt-14 flex-col items-center justify-center overflow-hidden border-t border-line lg:min-h-[53.75rem]"
     >
       {/* Soft key light behind the copy, two faint tier-coloured blooms */}
       <div
@@ -393,7 +396,7 @@ export function Apps() {
         <div
           key={side}
           className="absolute top-1/2 hidden -translate-y-1/2 lg:block"
-          style={{ width: COLS * PITCH, height: ROWS * PITCH, [side === "left" ? "right" : "left"]: `calc(50% + ${COPY_GAP}px)` }}
+          style={{ width: r(COLS * PITCH), height: r(ROWS * PITCH), [side === "left" ? "right" : "left"]: `calc(50% + ${r(COPY_GAP)})` }}
         >
           <div className="absolute inset-0" style={{ ...sideMask(side), ...parallax(4) }} aria-hidden>
             {SIDE_CELLS[side].map((cell) => {
@@ -404,12 +407,12 @@ export function Apps() {
                   initial={reduce ? false : { opacity: 0 }}
                   animate={inView ? { opacity: cell.o } : undefined}
                   transition={{ duration: 0.8, delay: 0.1 + cell.c * 0.06 + cell.r * 0.015 }}
-                  className={cn("absolute rounded-[7px] bg-white/[0.045]", cell.twinkle !== null && !reduce && "animate-tile-twinkle")}
+                  className={cn("absolute rounded-[0.4375rem] bg-white/[0.045]", cell.twinkle !== null && !reduce && "animate-tile-twinkle")}
                   style={{
-                    left: x + (PITCH - CELL) / 2,
-                    top: cell.r * PITCH + (PITCH - CELL) / 2,
-                    width: CELL,
-                    height: CELL,
+                    left: r(x + (PITCH - CELL) / 2),
+                    top: r(cell.r * PITCH + (PITCH - CELL) / 2),
+                    width: r(CELL),
+                    height: r(CELL),
                     opacity: reduce ? cell.o : undefined,
                     animationDelay: cell.twinkle !== null ? `${cell.twinkle}s` : undefined,
                   }}
@@ -424,7 +427,7 @@ export function Apps() {
               <div
                 key={t.id}
                 className={cn("absolute transition-[top] duration-[1100ms] ease-[cubic-bezier(0.65,0,0.35,1)] hover:z-20", visibilityClass(t.col))}
-                style={{ left: x + (PITCH - TILE) / 2, top: rows[t.id] * PITCH + (PITCH - TILE) / 2 }}
+                style={{ left: r(x + (PITCH - TILE) / 2), top: r(rows[t.id] * PITCH + (PITCH - TILE) / 2) }}
               >
                 <div style={parallax(t.depth)}>
                   <motion.div {...tileIn(sideOrder(t))}>
@@ -441,10 +444,10 @@ export function Apps() {
       <div className="relative w-full pt-10 lg:hidden">{renderBand("top")}</div>
 
       {/* Copy */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[560px] flex-col items-center px-5 py-8 text-center sm:px-0 lg:py-24">
+      <div className="relative z-10 mx-auto flex w-full max-w-[35rem] flex-col items-center px-5 py-8 text-center sm:px-0 lg:py-24">
         <motion.span
           {...enter(0)}
-          className="inline-flex items-center gap-2 rounded-full border border-line-2 bg-white/[0.04] py-1 pl-2 pr-3 font-mono text-[11px] uppercase tracking-[0.14em] text-fg-2 backdrop-blur-xl"
+          className="inline-flex items-center gap-2 rounded-full border border-line-2 bg-white/[0.04] py-1 pl-2 pr-3 font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-fg-2 backdrop-blur-xl"
         >
           <span className="relative flex size-1.5">
             <span className="absolute inline-flex size-full rounded-full bg-signal opacity-60 motion-safe:animate-ping" />
@@ -455,24 +458,24 @@ export function Apps() {
 
         <motion.h2
           {...enter(0.07)}
-          className="mt-5 text-balance bg-gradient-to-b from-fg from-50% to-fg-2 bg-clip-text pb-1 text-[40px] font-medium leading-[1.02] tracking-[-0.045em] text-transparent min-[400px]:text-[46px] sm:text-[56px] lg:text-[60px]"
+          className="mt-5 text-balance bg-gradient-to-b from-fg from-50% to-fg-2 bg-clip-text pb-1 text-[2.5rem] font-medium leading-[1.02] tracking-[-0.045em] text-transparent min-[25rem]:text-[2.875rem] sm:text-[3.5rem] lg:text-[3.75rem]"
         >
           No integrations. It uses your apps like you do.
         </motion.h2>
 
-        <motion.p {...enter(0.15)} className="mt-5 max-w-[470px] text-[15px] leading-[1.6] text-fg-2 sm:text-[17px]">
+        <motion.p {...enter(0.15)} className="mt-5 max-w-[29.375rem] text-[0.9375rem] leading-[1.6] text-fg-2 sm:text-[1.0625rem]">
           {n} talks to the apps you already have: AppleScript where the app speaks it, the accessibility tree where it
           doesn&apos;t, and your own Chrome for the web. Nothing to connect per app.
         </motion.p>
 
         <motion.dl
           {...enter(0.23)}
-          className="mt-8 grid w-full max-w-[480px] grid-cols-3 divide-x divide-white/[0.08] rounded-[20px] border border-line-2 bg-white/[0.03] py-4 backdrop-blur-xl"
+          className="mt-8 grid w-full max-w-[30rem] grid-cols-3 divide-x divide-white/[0.08] rounded-[1.25rem] border border-line-2 bg-white/[0.03] py-4 backdrop-blur-xl"
         >
           {STATS.map((s) => (
             <div key={s.label} className="flex flex-col items-center px-2">
-              <dt className="order-2 mt-1.5 text-[11.5px] leading-tight text-fg-3 sm:text-[12.5px]">{s.label}</dt>
-              <dd className="order-1 font-mono text-[26px] leading-none tracking-tight text-fg sm:text-[30px]">
+              <dt className="order-2 mt-1.5 text-[0.7188rem] leading-tight text-fg-3 sm:text-[0.7812rem]">{s.label}</dt>
+              <dd className="order-1 font-mono text-[1.625rem] leading-none tracking-tight text-fg sm:text-[1.875rem]">
                 <CountUp to={s.to} run={inView && !reduce} />
               </dd>
             </div>
@@ -480,7 +483,7 @@ export function Apps() {
         </motion.dl>
 
         {/* Legend for the tile tags */}
-        <motion.ul {...enter(0.27)} className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 font-mono text-[11px] text-fg-3">
+        <motion.ul {...enter(0.27)} className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 font-mono text-[0.6875rem] text-fg-3">
           {(Object.keys(TIERS) as Tier[]).map((k) => (
             <li key={k} className="flex items-center gap-1.5">
               <span className="size-1.5 rounded-full" style={{ background: TIERS[k].dot }} />

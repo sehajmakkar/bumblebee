@@ -26,9 +26,9 @@ export function Nav() {
       <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5">
         <a href="#top" className="flex items-center gap-2" aria-label={`${brand.name} home`}>
           <Logo />
-          <span className="text-[16px] font-semibold tracking-tight">{brand.name.toLowerCase()}</span>
+          <span className="text-[1rem] font-semibold tracking-tight">{brand.name.toLowerCase()}</span>
         </a>
-        <div className="hidden items-center gap-7 text-[14px] text-fg-2 md:flex">
+        <div className="hidden items-center gap-7 text-[0.875rem] text-fg-2 md:flex">
           <a href="#apps" className="hover:text-fg">Apps</a>
           <a href="#pipeline" className="hover:text-fg">Pipeline</a>
           <a href="#listening" className="hover:text-fg">Listening</a>
@@ -45,7 +45,7 @@ export function Nav() {
 
 /*
   Two hero paintings, same idea: the AI uses the (old) Mac for you while you
-  talk. `/` shows the Caravaggio, `/marble` the museum sculpture.
+  talk. The page uses the marble sculpture; the Caravaggio is kept as an option.
   `mobile` is the phone crop: where the computer and its user are.
 */
 const ART = {
@@ -63,7 +63,7 @@ const ART = {
 
 export type HeroArt = keyof typeof ART;
 
-export function Hero({ art = "caravaggio" }: { art?: HeroArt }) {
+export function Hero({ art = "marble" }: { art?: HeroArt }) {
   const a = ART[art];
   const { name } = useAssistant();
   const n = displayName(name);
@@ -74,7 +74,7 @@ export function Hero({ art = "caravaggio" }: { art?: HeroArt }) {
         figures. On phones the painting starts under the form so nothing
         covers the figures.
       */}
-      <div className="relative isolate h-[min(calc(100svh-56px),760px)] min-h-[560px] overflow-hidden md:h-[min(calc(100svh-56px),56.25vw)]">
+      <div className="relative isolate h-[min(100svh,47.5rem)] min-h-[35rem] overflow-hidden md:h-[min(100svh,56.25vw)]">
         <div className="absolute inset-x-0 bottom-0 top-40 -z-10 md:top-0">
         <Image
           src={a.src}
@@ -91,10 +91,10 @@ export function Hero({ art = "caravaggio" }: { art?: HeroArt }) {
           aria-hidden
           className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgb(10_11_13/0.6),rgb(10_11_13/0)_55%),linear-gradient(0deg,#0a0b0d,rgb(10_11_13/0)_22%)]"
         />
-        <div className="mx-auto max-w-6xl px-5 pt-10 md:pt-8">
-          <div className="max-w-[640px]">
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-white/60">macOS · voice agent</p>
-            <h1 className="mt-3 text-[clamp(38px,3.8vw,58px)] font-medium leading-[1.02] tracking-[-0.045em]">
+        <div className="mx-auto max-w-6xl px-5 pt-12 md:pt-16">
+          <div className="max-w-[40rem]">
+            <p className="font-mono text-[0.6875rem] uppercase tracking-[0.16em] text-white/60"><span className="normal-case">macOS</span> · voice agent</p>
+            <h1 className="mt-3 text-[clamp(2.375rem,3.8vw,3.625rem)] font-medium leading-[1.02] tracking-[-0.045em]">
               Talk to your Mac.
               <br />
               <span className="text-white/50">It does the clicking.</span>
@@ -108,11 +108,11 @@ export function Hero({ art = "caravaggio" }: { art?: HeroArt }) {
 
       <div className="relative mx-auto max-w-6xl px-5 pt-8">
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <p className="max-w-xl text-[17px] leading-relaxed text-fg-2 md:text-[18px]">
+          <p className="max-w-xl text-[1.0625rem] leading-relaxed text-fg-2 md:text-[1.125rem]">
             Speak in Hinglish, Hindi or English. <span className="text-fg">{n}</span> answers in under a second, works across
             your apps, and asks out loud before anything that sends, deletes or buys.
           </p>
-          <p className="shrink-0 font-mono text-[12px] text-fg-3">Apple silicon · voice-to-voice p50 {measured.v2vP50}, measured</p>
+          <p className="shrink-0 font-mono text-[0.75rem] text-fg-3">Apple silicon · voice-to-voice p50 {measured.v2vP50}, measured</p>
         </div>
 
         <div className="mt-12 md:mt-16">
@@ -120,7 +120,7 @@ export function Hero({ art = "caravaggio" }: { art?: HeroArt }) {
           <div className="mt-3">
             <Stage />
           </div>
-          <p className="mt-4 text-center text-[13px] leading-relaxed text-fg-3">
+          <p className="mt-4 text-center text-[0.8125rem] leading-relaxed text-fg-3">
             The computer-use half is being built now; this shows the behaviour it ships with. Timings are p50s from our logs ({measured.when}).
           </p>
         </div>
@@ -134,20 +134,20 @@ function Controls() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5 backdrop-blur-md">
       <label className="flex min-w-0 items-center gap-3">
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-fg-3">Name it</span>
+        <span className="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-fg-3">Name it</span>
         <input
           value={name}
           onChange={(e) => setName(e.target.value.slice(0, 18))}
           placeholder="Broski"
-          className="w-[150px] rounded-md border border-line-2 bg-bg px-2.5 py-1 text-[14px] text-fg outline-none focus:border-white/30"
+          className="w-[9.375rem] rounded-md border border-line-2 bg-bg px-2.5 py-1 text-[0.875rem] text-fg outline-none focus:border-white/30"
           aria-describedby="wake-note"
         />
-        <span id="wake-note" className="hidden text-[13px] text-fg-3 sm:inline">
+        <span id="wake-note" className="hidden text-[0.8125rem] text-fg-3 sm:inline">
           the name is the wake word: “{displayName(name)}, …”
         </span>
       </label>
       <div className="flex items-center gap-3">
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-fg-3">Cursor</span>
+        <span className="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-fg-3">Cursor</span>
         <GlassTabs<CursorColor>
           aria-label="Cursor colour"
           size="sm"

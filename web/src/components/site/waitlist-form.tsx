@@ -49,9 +49,9 @@ export function WaitlistForm({ className = "" }: { className?: string }) {
       className={`w-full ${className}`}
     >
       <label htmlFor={id} className="sr-only">Email address</label>
-      <div className="flex h-12 items-center gap-2">
+      <div className="flex h-[48px] items-center gap-2">
         {joined ? (
-          <p className="flex h-12 min-w-0 flex-1 items-center truncate rounded-full border border-white/15 bg-black/30 px-5 text-left text-[15px] text-fg-2 backdrop-blur-md">
+          <p className="flex h-[48px] min-w-0 flex-1 items-center truncate rounded-full border border-white/15 bg-black/30 px-5 text-left text-[0.9375rem] text-fg-2 backdrop-blur-md">
             On the list as&nbsp;<span className="truncate text-fg">{email}</span>
           </p>
         ) : (
@@ -63,7 +63,7 @@ export function WaitlistForm({ className = "" }: { className?: string }) {
           placeholder="you@email.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="h-12 min-w-0 flex-1 rounded-full border border-white/15 bg-black/30 px-5 text-[15px] text-fg outline-none backdrop-blur-md placeholder:text-fg-3 focus:border-white/35"
+          className="h-[48px] min-w-0 flex-1 rounded-full border border-white/15 bg-black/30 px-5 text-[0.9375rem] text-fg outline-none backdrop-blur-md placeholder:text-fg-3 focus:border-white/35"
         />
         )}
         <GlassActionButton
