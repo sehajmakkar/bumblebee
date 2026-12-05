@@ -32,6 +32,7 @@ from bumblebee.config import ROOT, load_config
 from bumblebee.hotkey import setup_hotkey
 from bumblebee.pipeline.backchannel import BackchannelUserTurnStartStrategy
 from bumblebee.pipeline.bargein_meter import BargeInMeter
+from bumblebee.pipeline.cutoff_meter import CutoffMeter
 from bumblebee.pipeline.echo_guard import (
     BotSpeech,
     BotSpeechTracker,
@@ -119,14 +120,24 @@ def build_task(cfg: dict) -> PipelineWorker:
         ]
     # Turn STOP: Smart Turn v3 (audio model) + Hinglish transcript check (hinglish_turn.py)
     t = cfg["turn"]
+    context = LLMContext()
+
+    def bot_asked() -> bool:  # did the bot's last reply ask the user something?
+        for m in reversed(context.get_messages()):
+            if isinstance(m, dict) and m.get("role") == "assistant":
+                return str(m.get("content", "")).rstrip().endswith("?")
+        return False
+
     stop = HinglishTurnStopStrategy(
         turn_analyzer=LocalSmartTurnAnalyzerV3(
             params=SmartTurnParams(stop_secs=t["smart_turn_fallback_secs"])
         ),
         grace_secs=t["transcript_grace_secs"],
+        statement_grace_secs=t.get("statement_grace_secs", t["transcript_grace_secs"]),
         filler_hold_secs=t.get("filler_hold_secs", 0.0),
+        answer_hold_secs=t.get("answer_hold_secs", 0.0),
+        bot_asked=bot_asked,
     )
-    context = LLMContext()
     aggregators = LLMContextAggregatorPair(
         context,
         user_params=LLMUserAggregatorParams(
@@ -156,6 +167,17 @@ def build_task(cfg: dict) -> PipelineWorker:
         generated = recorder.take()
         if fix_history and message.interrupted:
             fix_context(context, message.content, generated)
+
+    # Endpointing's silent failure: you start again right after the turn closed (cut-off)
+    cutoffs = CutoffMeter(ROOT / "logs" / "cutoffs.jsonl", RUN_ID)
+
+    @aggregators.user().event_handler("on_user_turn_stopped")
+    async def on_user_turn_stopped(_aggregator, _strategy, message):
+        cutoffs.turn_stopped(message.content)
+
+    @aggregators.user().event_handler("on_user_turn_started")
+    async def on_user_turn_started(_aggregator, _strategy):
+        await cutoffs.turn_started()
 
     capture = []
     if os.getenv("BUMBLEBEE_CAPTURE"):  # clips of what you say → bench/stt (gitignored)
@@ -210,7 +232,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             audio_out_sample_rate=a["out_sample_rate"],
             enable_metrics=True,  # services report TTFB → feeds the latency breakdown
         ),
-        observers=[latency, bargein],
+        observers=[latency, bargein, cutoffs],
         enable_rtvi=False,  # RTVI is a client/UI protocol; we have no client yet
         idle_timeout_secs=None,  # don't auto-quit when you go quiet
     )

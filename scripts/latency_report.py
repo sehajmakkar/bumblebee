@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 LOG = Path("logs/turns.jsonl")
+CUTOFFS = Path("logs/cutoffs.jsonl")  # cutoff_meter.py: you resumed < 1.5 s after a turn ended
 STAGES = [
     "endpointing wait",
     "transcription",
@@ -88,6 +89,14 @@ def report(rs: list[dict], md: bool) -> str:
     if clean:
         c50, c95 = pct(clean, 0.5) * 1000, pct(clean, 0.95) * 1000
         tail += f" · without stalls: p50 {c50:.0f} ms, p95 {c95:.0f} ms"
+    run = rs[-1].get("run")
+    if run and CUTOFFS.exists():  # logged from Dec 6 on
+        cut = [r for r in map(json.loads, CUTOFFS.open()) if r.get("run") == run]
+        loud = sum(r.get("bot_spoke", True) for r in cut)
+        tail += (
+            f" · likely cut-offs (resumed < 1.5 s after turn end): {len(cut)}/{len(rs)}"
+            f", {loud} after the bot started talking"
+        )
     lines.append(("\n" if md else "  ") + tail)
     return "\n".join(lines)
 
