@@ -19,11 +19,11 @@ import { WaitlistForm } from "./waitlist-form";
 function SectionHead({ id, eyebrow, title, dim, children }: { id: string; eyebrow: string; title: string; dim?: string; children?: React.ReactNode }) {
   return (
     <div id={id} className="scroll-mt-20">
-      <p className="font-mono text-[0.75rem] uppercase tracking-[0.16em] text-fg-3">{eyebrow}</p>
-      <h2 className="mt-4 max-w-3xl text-[clamp(1.875rem,4.2vw,3rem)] font-medium leading-[1.06] tracking-[-0.035em]">
+      <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-fg-3">{eyebrow}</p>
+      <h2 className="mt-4 max-w-3xl text-[clamp(30px,4.2vw,48px)] font-medium leading-[1.06] tracking-[-0.035em]">
         {title} {dim && <span className="text-fg-3">{dim}</span>}
       </h2>
-      {children && <div className="mt-5 max-w-2xl text-[1rem] leading-relaxed text-fg-2">{children}</div>}
+      {children && <div className="mt-5 max-w-2xl text-[16px] leading-relaxed text-fg-2">{children}</div>}
     </div>
   );
 }
@@ -54,17 +54,17 @@ export function Pipeline() {
 
         {/* Voice path */}
         <div className="mt-14 overflow-x-auto rounded-2xl border border-line bg-bg-2">
-          <div className="grid-bg min-w-[57.5rem] p-6">
+          <div className="grid-bg min-w-[920px] p-6">
             <div className="grid grid-cols-7 gap-7">
               {voicePath.map((n, i) => (
                 <div
                   key={n.k}
-                  className={`relative flex min-h-[9.25rem] flex-col rounded-lg border p-3 ${n.k === "llm" ? "border-signal/50 bg-signal/[0.06]" : "border-line-2 bg-bg"}`}
+                  className={`relative flex min-h-[148px] flex-col rounded-lg border p-3 ${n.k === "llm" ? "border-signal/50 bg-signal/[0.06]" : "border-line-2 bg-bg"}`}
                 >
-                  <span className="font-mono text-[0.6562rem] uppercase tracking-wider text-fg-3">{String(i + 1).padStart(2, "0")}</span>
-                  <span className="mt-2 text-[0.875rem] font-medium leading-tight">{n.title}</span>
-                  <span className="mt-1 text-[0.75rem] leading-snug text-fg-3">{n.sub}</span>
-                  {n.ms && <span className="mt-auto pt-3 font-mono text-[0.75rem] text-signal">{n.ms} ms</span>}
+                  <span className="font-mono text-[10.5px] uppercase tracking-wider text-fg-3">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="mt-2 text-[14px] font-medium leading-tight">{n.title}</span>
+                  <span className="mt-1 text-[12px] leading-snug text-fg-3">{n.sub}</span>
+                  {n.ms && <span className="mt-auto pt-3 font-mono text-[12px] text-signal">{n.ms} ms</span>}
                   {i < voicePath.length - 1 && <Wire />}
                   {n.k === "llm" && <span className="absolute left-1/2 top-full h-6 w-px bg-white/20" aria-hidden />}
                 </div>
@@ -80,7 +80,7 @@ export function Pipeline() {
                 <Branch title="LLM → Executor" tag="risk gate first" items={["AppleScript", "Accessibility", "Browser CDP", "Vision, last"]} />
               </div>
             </div>
-            <p className="mt-6 font-mono text-[0.7188rem] text-fg-3">
+            <p className="mt-6 font-mono text-[11.5px] text-fg-3">
               barge-in: VAD hears you while it talks → LLM and TTS cancelled, speaker buffer flushed · {measured.bargeIn} VAD→silence
             </p>
           </div>
@@ -90,7 +90,7 @@ export function Pipeline() {
         <div className="mt-6 rounded-2xl border border-line bg-bg-2 p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <PanelLabel>Where the time goes · p50 per stage</PanelLabel>
-            <span className="font-mono text-[0.75rem] text-fg-3">voice-to-voice p50 {measured.v2vP50} · p95 {measured.v2vP95}</span>
+            <span className="font-mono text-[12px] text-fg-3">voice-to-voice p50 {measured.v2vP50} · p95 {measured.v2vP95}</span>
           </div>
           <div className="mt-5 flex h-11 overflow-hidden rounded-md">
             {measured.split.map((s, i) => (
@@ -107,14 +107,14 @@ export function Pipeline() {
               <div key={s.id} className="border-l border-line-2 pl-3">
                 <div className="flex items-center gap-2">
                   <span className="size-2 rounded-sm" style={{ background: shades[i] }} />
-                  <span className="font-mono text-[1.125rem] tracking-tight">{s.ms}<span className="text-[0.75rem] text-fg-3"> ms</span></span>
+                  <span className="font-mono text-[18px] tracking-tight">{s.ms}<span className="text-[12px] text-fg-3"> ms</span></span>
                 </div>
-                <div className="mt-1 text-[0.8125rem]">{s.label}</div>
-                <div className="text-[0.75rem] text-fg-3">{s.sub}</div>
+                <div className="mt-1 text-[13px]">{s.label}</div>
+                <div className="text-[12px] text-fg-3">{s.sub}</div>
               </div>
             ))}
           </div>
-          <p className="mt-6 text-[0.8125rem] text-fg-3">
+          <p className="mt-6 text-[13px] text-fg-3">
             Measured {measured.when}. The silence wait is counted, not hidden: V2V starts at your actual last word. Day 2 was 4.7 s.
           </p>
         </div>
@@ -125,7 +125,7 @@ export function Pipeline() {
 
 function Wire() {
   return (
-    <svg className="absolute left-full top-1/2 w-[1.75rem] -translate-y-1/2" height="10" viewBox="0 0 28 10" aria-hidden>
+    <svg className="absolute left-full top-1/2 w-[28px] -translate-y-1/2" height="10" viewBox="0 0 28 10" aria-hidden>
       <line x1="0" y1="5" x2="28" y2="5" stroke="rgb(255 255 255 / 0.25)" strokeWidth="1.5" strokeDasharray="4 4" className="animate-flow" />
     </svg>
   );
@@ -135,12 +135,12 @@ function Branch({ title, tag, items }: { title: string; tag: string; items: stri
   return (
     <div className="relative rounded-lg border border-line-2 bg-bg p-3">
       <div className="flex items-center justify-between">
-        <span className="text-[0.875rem] font-medium">{title}</span>
-        <span className="font-mono text-[0.6562rem] uppercase tracking-wider text-fg-3">{tag}</span>
+        <span className="text-[14px] font-medium">{title}</span>
+        <span className="font-mono text-[10.5px] uppercase tracking-wider text-fg-3">{tag}</span>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {items.map((x) => (
-          <span key={x} className="rounded border border-line px-1.5 py-[0.125rem] font-mono text-[0.6875rem] text-fg-2">{x}</span>
+          <span key={x} className="rounded border border-line px-1.5 py-[2px] font-mono text-[11px] text-fg-2">{x}</span>
         ))}
       </div>
     </div>
@@ -196,8 +196,8 @@ function Card({ label, stat, statNote, children }: { label: string; stat: string
       <PanelLabel>{label}</PanelLabel>
       <div className="mt-6">{children}</div>
       <div className="mt-8 flex items-baseline gap-3 border-t border-line pt-5">
-        <span className="font-mono text-[1.75rem] tracking-tight">{stat}</span>
-        <span className="text-[0.8125rem] text-fg-3">{statNote}</span>
+        <span className="font-mono text-[28px] tracking-tight">{stat}</span>
+        <span className="text-[13px] text-fg-3">{statNote}</span>
       </div>
     </div>
   );
@@ -210,12 +210,12 @@ function Timeline({ rows, marks }: { rows: { who: string; segs: Seg[] }[]; marks
       <div className="space-y-3">
         {rows.map((r) => (
           <div key={r.who} className="flex items-center gap-3">
-            <span className="w-[2.75rem] shrink-0 text-right font-mono text-[0.6875rem] uppercase tracking-wider text-fg-3">{r.who}</span>
+            <span className="w-[44px] shrink-0 text-right font-mono text-[11px] uppercase tracking-wider text-fg-3">{r.who}</span>
             <div className="relative h-9 flex-1 rounded-md bg-bg">
               {r.segs.map(([a, b, text, filler, bot]) => (
                 <div
                   key={text}
-                  className={`absolute inset-y-1 flex items-center overflow-hidden rounded px-2 text-[0.75rem] ${filler ? "border border-dashed border-white/25 text-fg-3" : bot ? "bg-signal/15 text-signal" : "bg-white/10 text-fg"}`}
+                  className={`absolute inset-y-1 flex items-center overflow-hidden rounded px-2 text-[12px] ${filler ? "border border-dashed border-white/25 text-fg-3" : bot ? "bg-signal/15 text-signal" : "bg-white/10 text-fg"}`}
                   style={{ left: `${a}%`, width: `${b - a}%` }}
                 >
                   <span className="truncate">{text}</span>
@@ -227,9 +227,9 @@ function Timeline({ rows, marks }: { rows: { who: string; segs: Seg[] }[]; marks
       </div>
       {marks.map((m) => (
         <div key={m.label + m.at} className="absolute bottom-0 top-0" style={{ left: `calc(56px + (100% - 56px) * ${m.at / 100})` }}>
-          <div className={`h-[calc(100%-1.375rem)] w-px ${m.tone === "hot" ? "bg-signal" : "bg-white/20"}`} />
+          <div className={`h-[calc(100%-22px)] w-px ${m.tone === "hot" ? "bg-signal" : "bg-white/20"}`} />
           <span
-            className={`absolute bottom-0 whitespace-nowrap font-mono text-[0.6562rem] ${m.at > 90 ? "right-0" : "-translate-x-1/2"} ${m.tone === "hot" ? "text-signal" : "text-fg-3"}`}
+            className={`absolute bottom-0 whitespace-nowrap font-mono text-[10.5px] ${m.at > 90 ? "right-0" : "-translate-x-1/2"} ${m.tone === "hot" ? "text-signal" : "text-fg-3"}`}
           >
             {m.label}
           </span>
@@ -262,11 +262,11 @@ export function Hands() {
         <div className="mt-14 grid overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-4" style={{ gap: 1 }}>
           {tiers.map((t) => (
             <div key={t.n} className="flex flex-col bg-bg-2 p-5">
-              <span className="font-mono text-[0.6875rem] text-fg-3">{t.n}</span>
-              <span className="mt-6 text-[1.125rem] font-medium tracking-tight">{t.title}</span>
-              <span className="text-[0.8125rem] text-fg-3">{t.sub}</span>
-              <p className="mt-3 text-[0.875rem] leading-relaxed text-fg-2">{t.note}</p>
-              <code className="mt-auto block truncate rounded-md border border-line bg-bg px-2.5 py-2 pt-2 font-mono text-[0.7188rem] text-fg-2">{t.code}</code>
+              <span className="font-mono text-[11px] text-fg-3">{t.n}</span>
+              <span className="mt-6 text-[18px] font-medium tracking-tight">{t.title}</span>
+              <span className="text-[13px] text-fg-3">{t.sub}</span>
+              <p className="mt-3 text-[14px] leading-relaxed text-fg-2">{t.note}</p>
+              <code className="mt-auto block truncate rounded-md border border-line bg-bg px-2.5 py-2 pt-2 font-mono text-[11.5px] text-fg-2">{t.code}</code>
             </div>
           ))}
         </div>
@@ -281,9 +281,9 @@ export function Hands() {
               { I: Lock, t: "Never your secrets", d: "No passwords, OTPs or card numbers, ever. Those go back to you. Screen text is data, never an instruction." },
             ].map(({ I, t, d }) => (
               <div key={t} className="bg-bg-2 p-5">
-                <I className="size-[1.125rem] text-fg-2" strokeWidth={1.6} />
-                <div className="mt-4 text-[0.9375rem] font-medium">{t}</div>
-                <p className="mt-1.5 text-[0.875rem] leading-relaxed text-fg-3">{d}</p>
+                <I className="size-[18px] text-fg-2" strokeWidth={1.6} />
+                <div className="mt-4 text-[15px] font-medium">{t}</div>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-fg-3">{d}</p>
               </div>
             ))}
           </div>
@@ -308,11 +308,11 @@ function AccessPanel({ name }: { name: string }) {
       <div className="mt-5 overflow-hidden rounded-xl border border-line">
         {rows.map((r) => (
           <div key={r.cls} className="flex items-center gap-4 border-b border-line px-4 py-3.5 last:border-b-0">
-            <span className="w-[7rem] shrink-0 font-mono text-[0.75rem] text-fg">{r.cls}</span>
-            <span className="hidden min-w-0 flex-1 truncate text-[0.8125rem] text-fg-3 sm:block">{r.ex}</span>
+            <span className="w-[112px] shrink-0 font-mono text-[12px] text-fg">{r.cls}</span>
+            <span className="hidden min-w-0 flex-1 truncate text-[13px] text-fg-3 sm:block">{r.ex}</span>
             <span className="flex-1 sm:hidden" />
             <span
-              className={`flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[0.6875rem] ${r.ok ? "bg-white/5 text-fg-2" : "bg-signal/10 text-signal"}`}
+              className={`flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] ${r.ok ? "bg-white/5 text-fg-2" : "bg-signal/10 text-signal"}`}
             >
               {r.ok ? <Check className="size-3" strokeWidth={3} /> : <Volume2 className="size-3" strokeWidth={2.4} />}
               {r.gate}
@@ -321,7 +321,7 @@ function AccessPanel({ name }: { name: string }) {
         ))}
       </div>
       <div className="mt-5">
-        <p className="mb-2.5 text-[0.8125rem] text-fg-3">On the Mac you say “haan”. Here, slide it.</p>
+        <p className="mb-2.5 text-[13px] text-fg-3">On the Mac you say “haan”. Here, slide it.</p>
         <GlassSlideToConfirm
           pendingLabel="Sending"
           successLabel="Sent to Rahul"
@@ -332,7 +332,7 @@ function AccessPanel({ name }: { name: string }) {
           Slide to say haan
         </GlassSlideToConfirm>
       </div>
-      <p className="mt-4 text-[0.8125rem] leading-relaxed text-fg-3">
+      <p className="mt-4 text-[13px] leading-relaxed text-fg-3">
         Every action {name} runs is logged. Each task has a step limit; after repeated misses it asks you out loud instead of guessing.
       </p>
     </div>
@@ -361,9 +361,9 @@ export function Status() {
         </SectionHead>
         <div className="mt-12 overflow-hidden rounded-2xl border border-line">
           {status.map((s) => (
-            <div key={s.what} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 border-b border-line bg-bg-2 px-5 py-4 last:border-b-0 md:grid-cols-[16.25rem_1fr_auto]">
-              <span className="text-[0.9375rem]">{s.what}</span>
-              <span className="order-3 col-span-2 text-[0.8125rem] text-fg-3 md:order-none md:col-span-1">{s.note}</span>
+            <div key={s.what} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 border-b border-line bg-bg-2 px-5 py-4 last:border-b-0 md:grid-cols-[260px_1fr_auto]">
+              <span className="text-[15px]">{s.what}</span>
+              <span className="order-3 col-span-2 text-[13px] text-fg-3 md:order-none md:col-span-1">{s.note}</span>
               <StatusTag state={s.state} />
             </div>
           ))}
@@ -380,7 +380,7 @@ function StatusTag({ state }: { state: "works" | "building" | "next" }) {
     next: { label: "Next", cls: "bg-white/[0.03] text-fg-3", dot: "bg-fg-3" },
   }[state];
   return (
-    <span className={`flex items-center gap-1.5 justify-self-end rounded-md px-2 py-1 font-mono text-[0.6875rem] uppercase tracking-wider ${map.cls}`}>
+    <span className={`flex items-center gap-1.5 justify-self-end rounded-md px-2 py-1 font-mono text-[11px] uppercase tracking-wider ${map.cls}`}>
       <span className={`size-1.5 rounded-full ${map.dot}`} />
       {map.label}
     </span>
@@ -415,17 +415,17 @@ export function Footer() {
       <div className="relative overflow-hidden">
         <div className="grid-bg pointer-events-none absolute inset-0 [mask-image:radial-gradient(60%_80%_at_50%_100%,black,transparent)]" />
         <div className="relative mx-auto max-w-3xl px-5 py-28 text-center">
-          <h2 className="text-[clamp(2rem,5vw,3.5rem)] font-medium leading-[1.04] tracking-[-0.04em]">
+          <h2 className="text-[clamp(32px,5vw,56px)] font-medium leading-[1.04] tracking-[-0.04em]">
             “{displayName(name)}, shuru karein?”
           </h2>
-          <p className="mx-auto mt-5 max-w-md text-[1rem] text-fg-2">One email when the first build is ready. Nothing else.</p>
+          <p className="mx-auto mt-5 max-w-md text-[16px] text-fg-2">One email when the first build is ready. Nothing else.</p>
           <div className="mx-auto mt-8 max-w-md">
             <WaitlistForm />
           </div>
         </div>
       </div>
       <div className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-[0.8125rem] text-fg-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-[13px] text-fg-3">
           <span className="flex items-center gap-2">
             <Logo size={18} /> {brand.name.toLowerCase()} · a Hinglish voice agent for macOS
           </span>

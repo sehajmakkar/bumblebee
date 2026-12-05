@@ -52,15 +52,8 @@
 }
 
 html {
-  /*
-    Fluid root size: the page is laid out for a 1152 px wide window and grows
-    with wider ones (16 px at 1152, 20 px at 1440, 24 px cap at 1728), so a
-    big screen looks like 125 % browser zoom without hard-coding a zoom.
-    Breakpoints are unaffected (media-query rem uses the browser default).
-  */
-  font-size: clamp(100%, 100vw / 72, 150%);
   scroll-behavior: smooth;
-  scroll-padding-top: 1.5rem;
+  scroll-padding-top: 5rem;
   color-scheme: dark;
 }
 

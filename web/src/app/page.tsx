@@ -7,7 +7,7 @@ export default function Home() {
   return (
     <AssistantProvider>
       <main>
-        <Hero />
+        <Hero art="marble" />
         <Apps />
         <Pipeline />
         <Listening />
