@@ -48,7 +48,7 @@ def test_no_sentence_generated_is_dropped():  # cut while the LLM was mid-first-
 
 
 def test_decimal_point_is_not_a_sentence_end():
-    assert history_text("", "Python 3.12 में list") == ("dropped", "")
+    assert history_text("Python 3.12", "Python 3.12 में list") == ("dropped", "")
 
 
 def ctx(*msgs) -> LLMContext:
@@ -61,10 +61,10 @@ def test_heard_fragment_replaced_by_generated():
     assert c.get_messages()[-1] == {"role": "assistant", "content": FULL}
 
 
-def test_nothing_heard_but_generated_is_added():  # cut in before the first word played
-    c = ctx(("user", "क्या कर सकता है तू?"))
-    fix_context(c, "", "दो प्लस दो चार होता है भाई।")
-    assert c.get_messages()[-1]["content"] == "दो प्लस दो चार होता है भाई।"
+def test_nothing_heard_is_not_saved():  # you resumed before the first word played (Dec 6)
+    c = ctx(("user", "interview question पूछो"))
+    assert fix_context(c, "", "पहला सवाल: var, let और const में क्या अंतर है?") == "unheard"
+    assert [m["role"] for m in c.get_messages()] == ["user"]  # merger joins your next half
 
 
 def test_fragment_without_sentence_removed():

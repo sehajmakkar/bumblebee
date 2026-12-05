@@ -9,7 +9,13 @@ next 7 replies Roman). So history keeps whole sentences, preferring what you hea
     what you heard                        saved in history
     ≥1 complete sentence                → those sentences, as the LLM wrote them
     no complete sentence (cut mid-one)  → the first sentence the LLM wrote
+    nothing (cut before the first word) → nothing (Dec 6: you were still talking, see below)
     the LLM hasn't finished a sentence  → nothing (UserTurnMerger then joins your two turns)
+
+Nothing heard = the turn was closed while you were only pausing, and you carried on before
+the bot's first word played. Saving its unheard reply put words in history you never heard
+(Dec 6 02:34: "पहला सवाल: var, let, const…" unheard → you said "या नहीं?" → the bot replied
+"हाँ, वो सवाल पूछा था"). Dropping it lets UserTurnMerger join your two halves into one turn.
 
 Replay at the 02:10 drift turn, 6 calls each: heard fragment 6/6 collapsed; everything
 generated 4/6 Roman; whole sentences heard 0/6 collapsed, 0/6 Roman.
@@ -46,11 +52,13 @@ def _sentence_ends(text: str) -> list[int]:
 
 
 def history_text(heard: str, generated: str) -> tuple[str, str]:
-    """(case, text to save) for an interrupted reply. case: heard | first | dropped.
+    """(case, text to save) for an interrupted reply. case: heard | first | unheard | dropped.
 
     Sentences are counted in the heard text (Pipecat keeps the punctuation) and cut from the
     generated text, which is the exact LLM output.
     """
+    if generated.strip() and not heard.strip():
+        return "unheard", ""  # you resumed before the first word played: you were mid-turn
     text = (generated or heard).strip()
     ends = _sentence_ends(text)
     if not ends:
