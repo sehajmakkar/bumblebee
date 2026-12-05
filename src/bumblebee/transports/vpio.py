@@ -145,6 +145,35 @@ class VPIOOutputTransport(BaseOutputTransport):
         self._eng = engine
         self._play_until = 0.0  # monotonic time when everything scheduled so far finishes
         self.on_flush = None  # optional callback(pipeline-clock ns) after a barge-in flush
+        self.on_resume = None  # optional callback() when a pause turns out to be a backchannel
+        self._playing = asyncio.Event()  # cleared while paused: writes wait, frames queue up
+        self._playing.set()
+        self._paused_at = 0.0
+
+    def pause(self):
+        """Silence now but keep everything (D-026): VAD heard you, the words aren't in yet.
+
+        AVAudioPlayerNode.pause() keeps the scheduled buffers (stop() drops them), and new
+        writes wait, so Pipecat's queue holds the rest of the reply and it doesn't count as
+        "bot stopped speaking". To the barge-in meter this is the moment of silence.
+        """
+        if not self._playing.is_set():
+            return
+        self._eng.player.pause()
+        self._playing.clear()
+        self._paused_at = time.monotonic()
+        if self.on_flush:
+            self.on_flush(self.get_clock().get_time())
+
+    def resume(self):
+        """It was a backchannel (or noise): carry on from the exact sample we paused on."""
+        if self._playing.is_set():
+            return
+        self._eng.player.play()
+        self._play_until += time.monotonic() - self._paused_at  # the scheduled audio slid
+        self._playing.set()
+        if self.on_resume:
+            self.on_resume()
 
     async def start(self, frame: StartFrame):
         await super().start(frame)
@@ -152,6 +181,7 @@ class VPIOOutputTransport(BaseOutputTransport):
         await self.set_transport_ready(frame)
 
     async def write_audio_frame(self, frame: OutputAudioRawFrame) -> bool:
+        await self._playing.wait()  # paused: hold the reply here (an interruption cancels us)
         samples = np.frombuffer(frame.audio, dtype=np.int16).astype(np.float32) / 32768.0
         n = len(samples)
         if n == 0:
@@ -176,6 +206,7 @@ class VPIOOutputTransport(BaseOutputTransport):
                 self.on_flush(self.get_clock().get_time())  # barge-in meter (Lesson 09)
             self._eng.player.play()
             self._play_until = 0.0
+            self._playing.set()  # a pause ends in either resume() or this flush
 
 
 class VPIOTransport(BaseTransport):

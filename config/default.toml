@@ -24,6 +24,9 @@ statement_grace_secs = 0.8       # …ends in "।"/"." instead: Sarvam adds "�
 filler_hold_secs = 1.0          # turn would end on a filler ("और", "मतलब") → wait this long for more speech (0 = off)
 answer_hold_secs = 0.6          # the bot just asked you something and your answer is 3+ words → wait this long for more (0 = off)
 backchannel_filter = true       # "हाँ"/"अच्छा"/"जी" while the bot speaks don't interrupt (transcript-started turns only)
+backchannel_pause = true        # VAD hears you while the bot talks → PAUSE (not stop), let the words decide (D-026, VPIO only)
+backchannel_max_speech_secs = 0.8   # …still talking this long after VAD start → it's a real interruption
+backchannel_words_wait_secs = 1.0   # …you stopped and no words came within this → noise/cough, resume
 
 [echo_guard]              # C-003: text-level backstop. Needed with "pyaudio"; optional with "vpio" (AEC)
 enabled = false           # false → Pipecat default: VAD starts the turn = fast barge-in

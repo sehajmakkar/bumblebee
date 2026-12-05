@@ -10,6 +10,9 @@ so a flush can be reported before the observer has seen the VAD frame; rows are 
 From your actual first sound, add VAD start_secs (0.2 s) and the tap block (≤ 100 ms, ~50 on
 average, C-004). Both are logged as `from_onset_ms` (an estimate) next to the measured number.
 
+With the backchannel pause (D-026) the speaker goes silent at the PAUSE, so that's the flush
+time; a pause that resumed (backchannel, noise) is logged with `resumed: true`, not as a barge-in.
+
 A barge-in whose turn produced no words (empty transcript) is a likely false barge-in: noise,
 a cough, or echo. Those are logged with `words: false`.
 """
@@ -43,6 +46,11 @@ class BargeInMeter(BaseObserver):
     def flushed(self, ts_ns: int):
         """Called by the output transport right after it silences the speaker."""
         self._flushes.append(ts_ns)
+
+    def resumed(self):
+        """The output transport resumed a paused reply: the 'barge-in' was a backchannel."""
+        if self._pending:
+            self._pending["resumed"] = True
 
     async def on_push_frame(self, data: FramePushed):
         # VADProcessor broadcasts each VAD frame as two instances (upstream + downstream);
@@ -80,8 +88,11 @@ class BargeInMeter(BaseObserver):
             "from_onset_ms": None if ms is None else round(ms + self._onset_ms, 1),  # estimate
             "words": bool(p["heard"]),
             "heard": " ".join(p["heard"]),
+            "resumed": p.get("resumed", False),
         }
         tag = "" if row["words"] else " (no words: likely false barge-in)"
+        if row["resumed"]:
+            tag = " (paused, then resumed: backchannel/noise, not a barge-in)"
         logger.info(f"✋ barge-in: {row['measured_ms']} ms VAD→silence{tag}")
         self._path.parent.mkdir(exist_ok=True)
         with self._path.open("a") as fh:

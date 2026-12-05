@@ -102,8 +102,19 @@ def build_task(cfg: dict) -> PipelineWorker:
     # backstop), our echo guard: while the bot talks, only real new words can interrupt (C-003).
     speech = BotSpeech()
     e = cfg["echo_guard"]
+    t = cfg["turn"]
     start = None
-    if cfg["turn"].get("backchannel_filter", False):
+    if t.get("backchannel_pause", False) and hasattr(transport.output(), "pause"):
+        # D-026: VAD speech while the bot talks pauses the speaker (silent at once, as before)
+        # and the transcript decides: backchannel → resume, real words → interrupt.
+        start = [
+            BackchannelUserTurnStartStrategy(
+                player=transport.output(),
+                max_speech_secs=t.get("backchannel_max_speech_secs", 0.8),
+                words_wait_secs=t.get("backchannel_words_wait_secs", 1.0),
+            )
+        ]
+    elif t.get("backchannel_filter", False):
         # VAD start stays instant (5 ms barge-in); the transcript-based start (Pipecat's
         # TranscriptionUserTurnStartStrategy) is swapped for one that ignores "हाँ"/"अच्छा"/"जी"
         # while the bot speaks (backchannel.py).
@@ -119,7 +130,6 @@ def build_task(cfg: dict) -> PipelineWorker:
             )
         ]
     # Turn STOP: Smart Turn v3 (audio model) + Hinglish transcript check (hinglish_turn.py)
-    t = cfg["turn"]
     context = LLMContext()
 
     def bot_asked() -> bool:  # did the bot's last reply ask the user something?
@@ -209,6 +219,7 @@ def build_task(cfg: dict) -> PipelineWorker:
     bargein = BargeInMeter(ROOT / "logs" / "bargein.jsonl", RUN_ID, cfg["vad"]["start_secs"])
     if hasattr(transport.output(), "on_flush"):  # VPIO only; PyAudio has no flush hook
         transport.output().on_flush = bargein.flushed
+        transport.output().on_resume = bargein.resumed
 
     @latency.event_handler("on_latency_breakdown")
     async def on_breakdown(_observer, breakdown):
