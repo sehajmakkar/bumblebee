@@ -12,6 +12,7 @@
 import * as React from "react";
 import { motion, useInView, useReducedMotion } from "motion/react";
 import { ArrowRight, CalendarDays, Folder, ListChecks, Mail, Music, SquareTerminal, StickyNote } from "lucide-react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { displayName, useAssistant } from "../assistant-provider";
 import {
   AirtableLogo,
@@ -490,20 +491,19 @@ export function Apps() {
         </motion.ul>
 
         <motion.div {...enter(0.31)} className="mt-7 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-          <a
-            href="#join"
-            className="group relative inline-flex h-11 items-center gap-2 overflow-hidden rounded-full bg-fg px-5 text-[14px] font-medium text-bg transition-transform duration-200 hover:-translate-y-px active:translate-y-0"
+          <GlassButton
+            asChild
+            size="lg"
+            material="tinted"
+            icon={<ArrowRight className="size-4" />}
+            iconPosition="end"
+            className="bg-white text-neutral-950"
           >
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-white/40 opacity-0 transition-[left,opacity] duration-700 group-hover:left-[130%] group-hover:opacity-100" />
-            Join the waitlist
-            <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-          </a>
-          <a
-            href="#hands"
-            className="inline-flex h-11 items-center rounded-full border border-line-2 bg-white/[0.04] px-5 text-[14px] font-medium text-fg backdrop-blur-xl transition-colors hover:bg-white/[0.08]"
-          >
-            How it picks a path
-          </a>
+            <a href="#join">Join the waitlist</a>
+          </GlassButton>
+          <GlassButton asChild size="lg" material="tinted" className="bg-neutral-800 text-fg">
+            <a href="#hands">How it picks a path</a>
+          </GlassButton>
         </motion.div>
       </div>
 

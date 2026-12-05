@@ -2,10 +2,18 @@
 
 
 import { ArrowRight, Check, Hand, Lock, ShieldCheck, Volume2, X } from "lucide-react";
+import {
+  GlassAccordion,
+  GlassAccordionContent,
+  GlassAccordionItem,
+  GlassAccordionTrigger,
+} from "@/components/liquid-glass/glass-accordion";
+import { GlassSlideToConfirm } from "@/components/liquid-glass/glass-slide-to-confirm";
 import { brand, faqs, measured } from "@/config/site";
 import { displayName, useAssistant } from "../assistant-provider";
 import { Logo } from "./hero";
 import { PanelLabel } from "./stage";
+import { Wallpaper } from "./wallpaper";
 import { WaitlistForm } from "./waitlist-form";
 
 function SectionHead({ id, eyebrow, title, dim, children }: { id: string; eyebrow: string; title: string; dim?: string; children?: React.ReactNode }) {
@@ -312,6 +320,18 @@ function AccessPanel({ name }: { name: string }) {
           </div>
         ))}
       </div>
+      <div className="mt-5">
+        <p className="mb-2.5 text-[13px] text-fg-3">On the Mac you say “haan”. Here, slide it.</p>
+        <GlassSlideToConfirm
+          pendingLabel="Sending"
+          successLabel="Sent to Rahul"
+          resetAfter={2500}
+          fillClassName="bg-neutral-200 text-neutral-950"
+          onConfirm={() => new Promise((r) => setTimeout(r, 700))}
+        >
+          Slide to say haan
+        </GlassSlideToConfirm>
+      </div>
       <p className="mt-4 text-[13px] leading-relaxed text-fg-3">
         Every action {name} runs is logged. Each task has a step limit; after repeated misses it asks you out loud instead of guessing.
       </p>
@@ -371,20 +391,18 @@ function StatusTag({ state }: { state: "works" | "building" | "next" }) {
 
 export function Faq() {
   return (
-    <section className="border-t border-line py-24 md:py-32">
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 md:grid-cols-[1fr_1.6fr]">
+    <section className="relative overflow-hidden border-t border-line py-24 md:py-32">
+      <Wallpaper />
+      <div className="relative mx-auto grid max-w-6xl gap-10 px-5 md:grid-cols-[1fr_1.6fr]">
         <SectionHead id="faq" eyebrow="05 · FAQ" title="Questions." />
-        <div className="border-t border-line">
+        <GlassAccordion variant="tiles" className="w-full">
           {faqs.map((f) => (
-            <details key={f.q} className="group border-b border-line py-5">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[16px] [&::-webkit-details-marker]:hidden">
-                {f.q}
-                <span className="font-mono text-fg-3 transition group-open:rotate-45">+</span>
-              </summary>
-              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-fg-2">{f.a}</p>
-            </details>
+            <GlassAccordionItem key={f.q} value={f.q}>
+              <GlassAccordionTrigger>{f.q}</GlassAccordionTrigger>
+              <GlassAccordionContent>{f.a}</GlassAccordionContent>
+            </GlassAccordionItem>
           ))}
-        </div>
+        </GlassAccordion>
       </div>
     </section>
   );

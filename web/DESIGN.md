@@ -27,6 +27,20 @@ We take structure and ideas only. No copy, logos or assets from any of them.
 - **Type:** Geist for text and headlines (tight tracking), Geist Mono for labels, traces and numbers.
 - **Motion:** the cursor glides on a calm ease, clicks ripple, the trace ticks in. Everything pauses offscreen and is static with reduced motion.
 
+## Liquid Glass (Dec 6)
+Mac-native controls come from the Liquid Glass UI kit (liquidglass.onemorethink.dev, MIT), installed with the shadcn CLI into `src/components/liquid-glass/`. **Those files are copied verbatim and never edited**; we style them only through props and classes. `@ui-sdk/core` and `@ui-sdk/react` are pinned to exactly `0.1.0-beta.13`.
+
+| Where | Kit component |
+|---|---|
+| Nav CTA, Apps CTAs | `GlassButton asChild` (tinted white / tinted graphite) |
+| Hero eyebrow | `GlassBadge` "macOS", `speed={0}` (no ticker) |
+| Cursor colour picker | `GlassTabs` |
+| Waitlist Join | `GlassActionButton` with `sweep`: the page leans in while the request runs, then a ring opens from the button and "On the list as …" lands behind it. Greys only (`colors`), never the kit's rainbow palette. |
+| Risk gate | `GlassSlideToConfirm` "Slide to say haan" (stands in for the spoken yes) |
+| FAQ | `GlassAccordion variant="tiles"` |
+
+**Backdrop:** glass bends what's behind it, so hero and FAQ sit on `Wallpaper`: graphite, a faint neutral light, the 64 px grid. **No hue in backgrounds** (no purple/blue/cyan auroras, no neon). Colour lives only in the cursor colour.
+
 ## Page
 1. **Nav:** wordmark, links, "Join the waitlist".
 2. **Hero:** headline, one line of copy, waitlist form, then **the stage**: a desktop where the named cursor does a spoken task (message Rahul with a spoken confirm; "yeh error kya hai?" in Terminal, interrupted by "ruko"). Under it, the voice pill with the live Hinglish transcript and a latency trace. A small control row: name it, pick its colour.

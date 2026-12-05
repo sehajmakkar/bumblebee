@@ -1,8 +1,12 @@
 "use client";
 
-import { brand, cursorColors, measured } from "@/config/site";
+import { GlassBadge } from "@/components/liquid-glass/glass-badge";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
+import { brand, cursorColors, measured, type CursorColor } from "@/config/site";
 import { displayName, useAssistant } from "../assistant-provider";
 import { Stage } from "./stage";
+import { Wallpaper } from "./wallpaper";
 import { WaitlistForm } from "./waitlist-form";
 
 export function Logo({ size = 22 }: { size?: number }) {
@@ -30,9 +34,9 @@ export function Nav() {
           <a href="#hands" className="hover:text-fg">Computer use</a>
           <a href="#status" className="hover:text-fg">Status</a>
         </div>
-        <a href="#join" className="rounded-lg bg-fg px-3.5 py-1.5 text-[14px] font-medium text-bg transition hover:bg-white">
-          Join the waitlist
-        </a>
+        <GlassButton asChild material="tinted" className="bg-white text-neutral-950">
+          <a href="#join">Join the waitlist</a>
+        </GlassButton>
       </nav>
     </header>
   );
@@ -43,12 +47,13 @@ export function Hero() {
   const n = displayName(name);
   return (
     <section id="top" className="relative overflow-hidden">
-      <div className="grid-bg pointer-events-none absolute inset-0 [mask-image:radial-gradient(70%_60%_at_50%_0%,black,transparent)]" />
+      <Wallpaper />
       <div className="relative mx-auto max-w-6xl px-5 pt-20 md:pt-28">
         <div className="mx-auto max-w-3xl text-center">
-          <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-fg-3">
-            Voice agent · computer use · macOS
-          </p>
+          <div className="flex items-center justify-center gap-3">
+            <GlassBadge speed={0} className="bg-white text-neutral-950">macOS</GlassBadge>
+            <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-fg-2">Voice agent · computer use</p>
+          </div>
           <h1 className="mt-6 text-[clamp(40px,6.4vw,76px)] font-medium leading-[1.02] tracking-[-0.045em]">
             Talk to your Mac.
             <br />
@@ -83,7 +88,7 @@ export function Hero() {
 function Controls() {
   const { name, setName, color, setColor } = useAssistant();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-bg-2 px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5 backdrop-blur-md">
       <label className="flex min-w-0 items-center gap-3">
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-fg-3">Name it</span>
         <input
@@ -97,19 +102,21 @@ function Controls() {
           the name is the wake word: “{displayName(name)}, …”
         </span>
       </label>
-      <div className="flex items-center gap-3" role="radiogroup" aria-label="Cursor colour">
+      <div className="flex items-center gap-3">
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-fg-3">Cursor</span>
-        {cursorColors.map((c) => (
-          <button
-            key={c.id}
-            role="radio"
-            aria-checked={color === c.id}
-            aria-label={c.label}
-            onClick={() => setColor(c.id)}
-            className={`size-[18px] rounded-full ring-offset-2 ring-offset-bg-2 transition ${color === c.id ? "ring-2 ring-white/70" : "hover:scale-110"}`}
-            style={{ background: c.hex }}
-          />
-        ))}
+        <GlassTabs<CursorColor>
+          aria-label="Cursor colour"
+          size="sm"
+          value={color}
+          onValueChange={(v) => v && setColor(v)}
+          highlightClassName="bg-neutral-700"
+          options={cursorColors.map((c) => ({
+            value: c.id,
+            "aria-label": c.label,
+            icon: <span className="size-2.5 rounded-full" style={{ background: c.hex }} />,
+            label: <span className="hidden sm:inline">{c.label}</span>,
+          }))}
+        />
       </div>
     </div>
   );
