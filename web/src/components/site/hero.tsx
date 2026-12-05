@@ -24,6 +24,7 @@ export function Nav() {
           <span className="text-[16px] font-semibold tracking-tight">{brand.name.toLowerCase()}</span>
         </a>
         <div className="hidden items-center gap-7 text-[14px] text-fg-2 md:flex">
+          <a href="#apps" className="hover:text-fg">Apps</a>
           <a href="#pipeline" className="hover:text-fg">Pipeline</a>
           <a href="#listening" className="hover:text-fg">Listening</a>
           <a href="#hands" className="hover:text-fg">Computer use</a>

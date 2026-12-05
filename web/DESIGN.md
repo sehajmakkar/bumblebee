@@ -30,11 +30,12 @@ We take structure and ideas only. No copy, logos or assets from any of them.
 ## Page
 1. **Nav:** wordmark, links, "Join the waitlist".
 2. **Hero:** headline, one line of copy, waitlist form, then **the stage**: a desktop where the named cursor does a spoken task (message Rahul with a spoken confirm; "yeh error kya hai?" in Terminal, interrupted by "ruko"). Under it, the voice pill with the live Hinglish transcript and a latency trace. A small control row: name it, pick its colour.
-3. **Pipeline:** the real architecture as a diagram, then the p50 latency split as one stacked bar.
-4. **Listening:** filler-aware endpointing ("matlab…" is not the end) and barge-in (stops in 5 ms).
-5. **Hands:** the four computer-use tiers, cheapest first, and the confirm gate as an "agent access" panel.
-6. **Status:** what works today vs what is being built, by date.
-7. **FAQ, waitlist, footer.**
+3. **Works in your apps** (based on pinstack's integration-02 section, re-themed dark): two floating mosaics of app tiles around centred copy. There are no integrations, so each tile's tag says how Broski reaches that app: AppleScript, Accessibility or Chrome CDP. Stats are design facts (0 integrations, 3 ways in before vision, 1 spoken yes), not usage numbers. Apps live in one list (`APPS` in `components/site/apps.tsx`) so more can be added. Brand logos are there only to name apps it can drive, never to suggest a partnership.
+4. **Pipeline:** the real architecture as a diagram, then the p50 latency split as one stacked bar.
+5. **Listening:** filler-aware endpointing ("matlab…" is not the end) and barge-in (stops in 5 ms).
+6. **Hands:** the four computer-use tiers, cheapest first, and the confirm gate as an "agent access" panel.
+7. **Status:** what works today vs what is being built, by date.
+8. **FAQ, waitlist, footer.**
 
 ## Honesty rules
 - Only measured numbers: V2V p50 0.64 s / p95 0.84 s (Dec 4, 10 turns, M4, wired earphones); barge-in 5 ms VAD→silence (5/5); 11/11 interruptions stopped the bot; latency split p50: VAD silence 200, STT 185, turn 4, LLM first token 142, first sentence 36, TTS first byte 81 ms.

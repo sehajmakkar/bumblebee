@@ -1,5 +1,6 @@
 import { AssistantProvider } from "@/components/assistant-provider";
 import { Hero, Nav } from "@/components/site/hero";
+import { Apps } from "@/components/site/apps";
 import { Faq, Footer, Hands, Listening, Pipeline, Status } from "@/components/site/sections";
 
 export default function Home() {
@@ -8,6 +9,7 @@ export default function Home() {
       <Nav />
       <main>
         <Hero />
+        <Apps />
         <Pipeline />
         <Listening />
         <Hands />
