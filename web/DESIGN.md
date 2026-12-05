@@ -33,17 +33,16 @@ Mac-native controls come from the Liquid Glass UI kit (liquidglass.onemorethink.
 | Where | Kit component |
 |---|---|
 | Nav CTA, Apps CTAs | `GlassButton asChild` (tinted white / tinted graphite) |
-| Hero eyebrow | `GlassBadge` "macOS", `speed={0}` (no ticker) |
 | Cursor colour picker | `GlassTabs` |
 | Waitlist Join | `GlassActionButton` with `sweep`: the page leans in while the request runs, then a ring opens from the button and "On the list as …" lands behind it. Greys only (`colors`), never the kit's rainbow palette. |
 | Risk gate | `GlassSlideToConfirm` "Slide to say haan" (stands in for the spoken yes) |
 | FAQ | `GlassAccordion variant="tiles"` |
 
-**Backdrop:** glass bends what's behind it, so hero and FAQ sit on `Wallpaper`: graphite, a faint neutral light, the 64 px grid. **No hue in backgrounds** (no purple/blue/cyan auroras, no neon). Colour lives only in the cursor colour.
+**Backdrop:** glass bends what's behind it, so the FAQ sits on `Wallpaper` (the hero sits on the painting): graphite, a faint neutral light, the 64 px grid. **No hue in backgrounds** (no purple/blue/cyan auroras, no neon). Colour lives only in the cursor colour.
 
 ## Page
 1. **Nav:** wordmark, links, "Join the waitlist".
-2. **Hero:** headline, one line of copy, waitlist form, then **the stage**: a desktop where the named cursor does a spoken task (message Rahul with a spoken confirm; "yeh error kya hai?" in Terminal, interrupted by "ruko"). Under it, the voice pill with the live Hinglish transcript and a latency trace. A small control row: name it, pick its colour.
+2. **Hero:** a full-bleed **generated oil painting** (Caravaggio-style): an automaton works a 1984-style Mac by candlelight while a man lounges with grapes, dictating. The idea, said without words: the AI uses the computer for you, and the old Mac means macOS. Eyebrow, headline and the glass waitlist form sit top-left over the dark part of the canvas; on phones the painting starts under the form so nothing covers the automaton's face. Made with Figma's image generation (gpt-image), Dec 6, 2026, file "Broski hero concepts"; `src/assets/hero-caravaggio.jpg`. Known issue: the automaton reads as a woman serving a lounging man; a regenerate with a clearly mechanical automaton is an option. Under the painting: one line of copy and the measured p50, then **the stage**: a desktop where the named cursor does a spoken task (message Rahul with a spoken confirm; "yeh error kya hai?" in Terminal, interrupted by "ruko"). Under it, the voice pill with the live Hinglish transcript and a latency trace. A small control row: name it, pick its colour.
 3. **Works in your apps** (based on pinstack's integration-02 section, re-themed dark): two floating mosaics of app tiles around centred copy. There are no integrations, so each tile's tag says how Broski reaches that app: AppleScript, Accessibility or Chrome CDP. Stats are design facts (0 integrations, 3 ways in before vision, 1 spoken yes), not usage numbers. Apps live in one list (`APPS` in `components/site/apps.tsx`) so more can be added. Brand logos are there only to name apps it can drive, never to suggest a partnership.
 4. **Pipeline:** the real architecture as a diagram, then the p50 latency split as one stacked bar.
 5. **Listening:** filler-aware endpointing ("matlab…" is not the end) and barge-in (stops in 5 ms).

@@ -1,12 +1,12 @@
 "use client";
 
-import { GlassBadge } from "@/components/liquid-glass/glass-badge";
+import Image from "next/image";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { brand, cursorColors, measured, type CursorColor } from "@/config/site";
 import { displayName, useAssistant } from "../assistant-provider";
 import { Stage } from "./stage";
-import { Wallpaper } from "./wallpaper";
+import painting from "@/assets/hero-caravaggio.jpg";
 import { WaitlistForm } from "./waitlist-form";
 
 export function Logo({ size = 22 }: { size?: number }) {
@@ -46,32 +46,54 @@ export function Hero() {
   const { name } = useAssistant();
   const n = displayName(name);
   return (
-    <section id="top" className="relative overflow-hidden">
-      <Wallpaper />
-      <div className="relative mx-auto max-w-6xl px-5 pt-20 md:pt-28">
-        <div className="mx-auto max-w-3xl text-center">
-          <div className="flex items-center justify-center gap-3">
-            <GlassBadge speed={0} className="bg-white text-neutral-950">macOS</GlassBadge>
-            <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-fg-2">Voice agent · computer use</p>
+    <section id="top" className="relative">
+      {/*
+        The painting is the hero: an automaton works an old Mac by candlelight
+        while a man lounges and dictates. Copy sits top-left over the dark part
+        of the canvas (round 2 mock). Phones keep the Mac and the automaton.
+      */}
+      <div className="relative isolate h-[min(calc(100svh-56px),760px)] min-h-[560px] overflow-hidden md:h-[min(calc(100svh-56px),56.25vw)]">
+        <div className="absolute inset-x-0 bottom-0 top-40 -z-10 md:top-0">
+        <Image
+          src={painting}
+          alt="An oil painting: an automaton works a vintage computer by candlelight while a man lounges on a daybed, dictating."
+          fill
+          priority
+          placeholder="blur"
+          sizes="100vw"
+          className="object-cover object-[34%_center] md:object-center"
+        />
+        <div aria-hidden className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-bg to-transparent md:hidden" />
+        </div>
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgb(10_11_13/0.6),rgb(10_11_13/0)_55%),linear-gradient(0deg,#0a0b0d,rgb(10_11_13/0)_22%)]"
+        />
+        <div className="mx-auto max-w-6xl px-5 pt-10 md:pt-[6vw]">
+          <div className="max-w-[640px]">
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-white/60">macOS · voice agent</p>
+            <h1 className="mt-3 text-[clamp(38px,3.8vw,58px)] font-medium leading-[1.02] tracking-[-0.045em]">
+              Talk to your Mac.
+              <br />
+              <span className="text-white/50">It does the clicking.</span>
+            </h1>
+            <div id="join" className="mt-7 max-w-md scroll-mt-28">
+              <WaitlistForm />
+            </div>
           </div>
-          <h1 className="mt-6 text-[clamp(40px,6.4vw,76px)] font-medium leading-[1.02] tracking-[-0.045em]">
-            Talk to your Mac.
-            <br />
-            <span className="text-fg-3">It does the clicking.</span>
-          </h1>
-          <p className="mx-auto mt-6 max-w-xl text-[17px] leading-relaxed text-fg-2 md:text-[18px]">
-            Speak in Hinglish, Hindi or English. <span className="text-fg">{n}</span> answers in under a second, works
-            across your apps, and asks out loud before anything that sends, deletes or buys.
+        </div>
+      </div>
+
+      <div className="relative mx-auto max-w-6xl px-5 pt-8">
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <p className="max-w-xl text-[17px] leading-relaxed text-fg-2 md:text-[18px]">
+            Speak in Hinglish, Hindi or English. <span className="text-fg">{n}</span> answers in under a second, works across
+            your apps, and asks out loud before anything that sends, deletes or buys.
           </p>
-          <div id="join" className="mx-auto mt-9 max-w-md scroll-mt-28">
-            <WaitlistForm />
-          </div>
-          <p className="mt-4 font-mono text-[12px] text-fg-3">
-            Apple silicon · voice-to-voice p50 {measured.v2vP50}, measured
-          </p>
+          <p className="shrink-0 font-mono text-[12px] text-fg-3">Apple silicon · voice-to-voice p50 {measured.v2vP50}, measured</p>
         </div>
 
-        <div className="mt-16 md:mt-20">
+        <div className="mt-12 md:mt-16">
           <Controls />
           <div className="mt-3">
             <Stage />
