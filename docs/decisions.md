@@ -168,6 +168,7 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 ### D-022 · Script filter on LLM output: only Latin + Devanagari reach the TTS (Day 4)
 - **Context:** qwen occasionally leaks Bengali, Korean or Cyrillic tokens; Cartesia reads them out as noise.
 - **Chosen:** `ScriptFilter` after `ThinkFilter` strips characters outside Latin, Devanagari, punctuation and currency, drops tokens that were entirely foreign, and logs `🔤` with the count. Cheap (a regex per token) and deterministic; the persona already asks for Devanagari/English, so this is the backstop, not the fix.
+- **Dec 6 addition:** markdown too. A replay gave "`var`, `let`, और `const`"; backticks and asterisks are now dropped, and "#" when it doesn't follow a letter ("## heading" goes, "C#" stays). Logged as `🔣`. Done before the TTS *and* before history, so the model doesn't learn the style from its own replies.
 
 ### D-023 · STT benchmark from clips of real use, blind review (Day 4)
 - **Context:** the plan was 100 scripted commands recorded in a ~1 h session. No time for that, and read-aloud scripts sound cleaner than real use.
