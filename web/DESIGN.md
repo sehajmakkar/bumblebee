@@ -1,33 +1,42 @@
-# Broski waitlist page: brief (v3)
+# Broski waitlist page: brief (v4)
 
-v1 (cream SaaS template) and v2 (ASCII film) are both dropped. v3 follows the references Sehaj picked.
+v1 (cream SaaS template), v2 (ASCII film) and v3 (crayon stickers) are dropped. v3 read as childish. v4 is precise and technical: it shows the product working (an agent cursor doing a spoken task on a Mac) and the engineering under it (the real pipeline, with measured numbers).
 
 ## Product
-**Broski** is a voice buddy for your Mac. You talk to it in Hinglish, it answers in under a second and does the clicking. You pick its face (a partner sticker) and its name, and the name is its wake word. It asks out loud before it sends, deletes, buys or posts.
+**Broski** is a voice agent for your Mac. You talk to it in Hinglish, it answers in under a second and does the clicking. You give it a name (the name is its wake word) and a cursor colour, so it is yours. It asks out loud before it sends, deletes, buys or posts. "Ruko" stops it.
 
-## References and what we take
-| Reference | Take |
+## References studied (Dec 6, 2026)
+YC companies found through the YC directory (searches: "computer use agent", "voice computer", "dictation"), plus Screenrove captures.
+
+| Reference | What we take |
 |---|---|
-| Cal.com hero | a huge, heavy headline with **things inside the words**: stickers, a live waveform, a tiny UI card |
-| trazo-stickers (characters pack screenshot) | hand-drawn crayon stickers as the **partners** you pick, shown in a clean grid with a soft selected state |
-| Opnest footer | a **photo background** (sky + rolling hills) with a giant wordmark sitting behind the hill |
+| **Cua** (cua.ai, YC) | Near-black page with **light macOS desktop mocks** inside it. Agent cursors are coloured arrows separate from the user's. An "Agent access" panel whose permissions tick to Allowed. |
+| **Aqua Voice** (aquavoice.com, YC W24) | A Mac window with a **voice pill under it and the live transcript below the pill**, fillers dimmed. A before/after dictation card with the fillers marked. |
+| **Orgo** (orgo.ai, YC) | Centered black hero, a quiet badge, a live desktop right under the fold. |
+| **Bytebot** (bytebot.ai, YC) | The cursor clicking a real control with a click ripple. |
+| **Char** (char.com, YC S25) | Mac-native restraint: one window, one headline, nothing else. |
+| Neon, Checkly (Screenrove, captured Oct 2026) | Mono eyebrows, hairline-grid sections, diagrams and numbers as the product visual. |
+| Glide BYOA (Screenrove) | Agent transcripts in mono with tool calls as small chips. |
+
+We take structure and ideas only. No copy, logos or assets from any of them.
 
 ## Look
-- **Headline:** Cal Sans, near-black, tight. Inline chips are rounded rects with a soft shadow holding a sticker, a waveform or a mini card.
-- **Body:** Plus Jakarta Sans. **Notes:** Caveat, handwritten, next to the crayon stickers.
-- **World:** a bright sky with crayon clouds up top, rolling green hills at the bottom with "broski" set behind the front hill.
-- **Background photo:** generated (sky, soft clouds, green hills, warm morning light). Until it exists, the scene is painted in SVG/CSS and the photo slot is `public/bg/hills.jpg`.
+- **Ground:** graphite `#0a0b0d`, hairline borders `white/8%`, a faint 64 px grid in places.
+- **Desktop stage:** light, warm macOS desktop (like Cua's) so it pops off the dark page. Generic apps only (Chat, Terminal, Notes), no real logos.
+- **Accent:** one signal colour, lime `#c6f36d` by default. The visitor's cursor colour replaces it in the demo.
+- **Type:** Geist for text and headlines (tight tracking), Geist Mono for labels, traces and numbers.
+- **Motion:** the cursor glides on a calm ease, clicks ripple, the trace ticks in. Everything pauses offscreen and is static with reduced motion.
 
-## Partners
-Only original stickers from trazo-stickers (pink croc, croc with a star, sleepy fox, cats, octopus, turtle, snail, dolphin). The pack's "characters" set (Spider-Man, Stitch, Woody, Snoopy, Pingu, Totoro, Perry, Gromit, Moomin, the Toy Story alien) is fan art of other studios' characters: the MIT licence covers the drawings, not the characters, so they stay out of a product page.
+## Page
+1. **Nav:** wordmark, links, "Join the waitlist".
+2. **Hero:** headline, one line of copy, waitlist form, then **the stage**: a desktop where the named cursor does a spoken task (message Rahul with a spoken confirm; "yeh error kya hai?" in Terminal, interrupted by "ruko"). Under it, the voice pill with the live Hinglish transcript and a latency trace. A small control row: name it, pick its colour.
+3. **Pipeline:** the real architecture as a diagram, then the p50 latency split as one stacked bar.
+4. **Listening:** filler-aware endpointing ("matlab…" is not the end) and barge-in (stops in 5 ms).
+5. **Hands:** the four computer-use tiers, cheapest first, and the confirm gate as an "agent access" panel.
+6. **Status:** what works today vs what is being built, by date.
+7. **FAQ, waitlist, footer.**
 
-## Sections
-1. Nav: wordmark, links, Get early access
-2. Hero: "Bol de, Broski kar dega." with stickers and a live card inside the words, waitlist field
-3. Pick your broski: sticker grid + name field (drives the hero chip, the demo and the footer)
-4. What it does: Talk · Do · Dictate
-5. A real exchange, with the partner as the avatar
-6. Numbers (measured only): 0.64 s median reply, 5 ms to go quiet when you cut in
-7. Asks before it acts
-8. FAQ
-9. Footer: links + giant "broski" behind the hills
+## Honesty rules
+- Only measured numbers: V2V p50 0.64 s / p95 0.84 s (Dec 4, 10 turns, M4, wired earphones); barge-in 5 ms VAD→silence (5/5); 11/11 interruptions stopped the bot; latency split p50: VAD silence 200, STT 185, turn 4, LLM first token 142, first sentence 36, TTS first byte 81 ms.
+- Targets are labelled as targets (filler false-cutoff ≤ 5%).
+- The computer-use demo is labelled as the behaviour being built, not a recording.

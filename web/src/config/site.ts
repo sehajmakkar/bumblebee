@@ -5,26 +5,35 @@ export const brand = {
   x: "https://x.com/",
 };
 
-// The partner you pick. Only original stickers from trazo-stickers: its
-// "characters" pack (Spider-Man, Stitch, Totoro…) is fan art of other studios'
-// IP, so none of those appear here.
-export const partners = [
-  { id: "pink-croc", label: "Pink croc", call: "Croc" },
-  { id: "star-croc", label: "Croc with a star", call: "Tara" },
-  { id: "sleepy-fox", label: "Sleepy fox", call: "Lomdi" },
-  { id: "cool-cat", label: "Cool banana cat", call: "Kela" },
-  { id: "dumpling-cat", label: "Dumpling cat", call: "Momo" },
-  { id: "flame-cat", label: "Flame cat", call: "Tadka" },
-  { id: "octopus", label: "Dumbo octopus", call: "Jalebi" },
-  { id: "turtle", label: "Sea turtle", call: "Kachua" },
-  { id: "snail", label: "Snail", call: "Dheere" },
-  { id: "popcorn-cat", label: "Popcorn cat", call: "Makka" },
-  { id: "juice-cat", label: "Juice box cat", call: "Rasna" },
-  { id: "dolphin", label: "Dolphin", call: "Dolly" },
+// The visitor's agent cursor. The name is also its wake word.
+export const cursorColors = [
+  { id: "lime", hex: "#c6f36d", label: "Lime" },
+  { id: "coral", hex: "#ff7a59", label: "Coral" },
+  { id: "sky", hex: "#6cb8ff", label: "Sky" },
+  { id: "violet", hex: "#b197fc", label: "Violet" },
+  { id: "white", hex: "#f4f4f5", label: "White" },
 ] as const;
-export type PartnerId = (typeof partners)[number]["id"];
+export type CursorColor = (typeof cursorColors)[number]["id"];
 
-export const defaultAssistant = { name: "Broski", partner: "pink-croc" as PartnerId };
+export const defaultAssistant = { name: "Broski", color: "lime" as CursorColor };
+
+// Measured numbers only. Source: docs/analysis/ in the main repo.
+export const measured = {
+  v2vP50: "0.64 s",
+  v2vP95: "0.84 s",
+  bargeIn: "5 ms",
+  interruptions: "11/11",
+  when: "Dec 4, 2026 · 10 turns · M4 · wired earphones",
+  // p50 per stage, ms. Sum ≈ 648.
+  split: [
+    { id: "vad", label: "Silence wait", sub: "Silero VAD", ms: 200 },
+    { id: "stt", label: "Transcript", sub: "Sarvam saaras:v4", ms: 185 },
+    { id: "turn", label: "Turn check", sub: "Smart Turn v3", ms: 4 },
+    { id: "llm", label: "First token", sub: "Groq qwen3.8-27b", ms: 142 },
+    { id: "chunk", label: "First sentence", sub: "clause splitter", ms: 36 },
+    { id: "tts", label: "First audio", sub: "Cartesia sonic-3.6", ms: 81 },
+  ],
+};
 
 export const faqs = [
   {
@@ -37,15 +46,15 @@ export const faqs = [
   },
   {
     q: "Can it do something I didn't ask for?",
-    a: "Not anything that matters. Sending, deleting, buying, posting and changing settings always wait for a spoken yes. Silence counts as no. Say “ruko” and it drops whatever it's doing.",
+    a: "Not anything that matters. Sending, deleting, buying, posting and changing settings always wait for a spoken yes, and the check lives in the code that runs the action, not only in the prompt. Silence counts as no. Say “ruko” and it drops whatever it's doing.",
   },
   {
     q: "What does it see on my screen?",
-    a: "Only what your question needs: the app in front, the window title, your selection, and a screenshot if you ask about the screen. Text on screen is something to read, never an instruction.",
+    a: "Only what your question needs: the app in front, the window title, your selection, the accessibility tree, and a screenshot if you ask about the screen. Text on screen is something to read, never an instruction.",
   },
   {
     q: "Can I really call it anything?",
-    a: "Yes. Pick a partner, give it a name, and that name is its wake word. Change either whenever you like.",
+    a: "Yes. The name you give it is its wake word, and the cursor colour is yours too. Change either whenever you like.",
   },
   {
     q: "When can I use it?",

@@ -1,6 +1,6 @@
 import { AssistantProvider } from "@/components/assistant-provider";
-import { Hero, Nav } from "@/components/broski/hero";
-import { Does, Faq, Footer, Picker, Safe } from "@/components/broski/sections";
+import { Hero, Nav } from "@/components/site/hero";
+import { Faq, Footer, Hands, Listening, Pipeline, Status } from "@/components/site/sections";
 
 export default function Home() {
   return (
@@ -8,9 +8,10 @@ export default function Home() {
       <Nav />
       <main>
         <Hero />
-        <Picker />
-        <Does />
-        <Safe />
+        <Pipeline />
+        <Listening />
+        <Hands />
+        <Status />
         <Faq />
       </main>
       <Footer />

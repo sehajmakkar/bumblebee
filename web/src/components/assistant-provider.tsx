@@ -1,23 +1,25 @@
 "use client";
 
 import { createContext, useContext, useState } from "react";
-import { defaultAssistant, type PartnerId } from "@/config/site";
+import { cursorColors, defaultAssistant, type CursorColor } from "@/config/site";
 
-// The visitor's own broski. The picker edits it; the hero headline, the demo
-// and the waitlist message all read it.
+// The visitor's own agent: a name (its wake word) and a cursor colour.
+// The hero controls edit it; the demo, the cursor tag and the waitlist read it.
 type Assistant = {
   name: string;
-  partner: PartnerId;
+  color: CursorColor;
+  hex: string;
   setName: (n: string) => void;
-  setPartner: (p: PartnerId) => void;
+  setColor: (c: CursorColor) => void;
 };
 
 const Ctx = createContext<Assistant | null>(null);
 
 export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const [name, setName] = useState(defaultAssistant.name);
-  const [partner, setPartner] = useState<PartnerId>(defaultAssistant.partner);
-  return <Ctx.Provider value={{ name, partner, setName, setPartner }}>{children}</Ctx.Provider>;
+  const [color, setColor] = useState<CursorColor>(defaultAssistant.color);
+  const hex = cursorColors.find((c) => c.id === color)!.hex;
+  return <Ctx.Provider value={{ name, color, hex, setName, setColor }}>{children}</Ctx.Provider>;
 }
 
 export function useAssistant() {
