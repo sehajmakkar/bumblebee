@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-016 · Cuts you off while you think aloud (Day 5) [fix built, live test pending]
+- **Symptom:** Dec 6 02:32 mock interview: ~10 times in 30 turns you started talking again 0.03–0.9 s after the bot closed your turn ("war जो होता है।" … "वो, block scoped…"; "नहीं नहीं रुको मैं बता रहा हूँ"). The bot replied to half a thought, and once said "हाँ, वो सवाल पूछा था" about a question you never heard.
+- **Root cause:** three things together. (1) Smart Turn called 7 of them COMPLETE after 200 ms of silence: answers to a quiz have thinking pauses at sentence boundaries. (2) Our own transcript override (C-006 era) ended 3 INCOMPLETE turns 0.25 s after a "।", but Sarvam ends almost every final with "।", so it isn't evidence. (3) When you resumed before the bot's first word, history still saved its unheard reply (C-015 "first" case), so your two halves never merged.
+- **Fix:** unheard replies are dropped and your halves merge (`reply_history.py`); the override waits 0.8 s after "।" (0.25 s after "?"); when the bot just asked you something and your answer is 3+ words, the turn waits 0.6 s more (`answer_hold_secs`). Each wait is cancelled the moment you speak. `cutoff_meter.py` now counts resumes < 1.5 s after a turn ends, and whether the bot had started talking, into `logs/cutoffs.jsonl` and the latency report.
+- **Lesson:** endpointing's failure mode you don't see in latency numbers is cutting people off: measure it as "resumed within 1.5 s" and spend latency only where pauses are likely (answers, trailing fillers), not on every turn.
+
 ### C-015 · Replies end mid-word ("Fort" for "Forty") after barge-in fragments pile up (Day 3) ✅ resolved (heard whole sentences)
 - **Symptom:** Dec 4 23:20: asked for 40 in English, the bot said "Fort" and stopped. You heard it as the bot "eating" English words.
 - **Root cause:** the LLM's whole output was "Fort": its stream ended 2 ms after the first token, and the TTS spoke exactly that. Replaying on Cerebras: logged history → 2/4 replies cut mid-word ("fort", "Che"); no history → 0/4. The history opens with a barge-in fragment ("बताओ,") and then one-word replies, and qwen-3.8-27b copies that shape: its turns end abruptly. Same family as C-011 (empty) and C-013 (Roman).
