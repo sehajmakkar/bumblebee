@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-017 · Loud backchannels still kill the reply (Day 5) [fix built, live test pending]
+- **Symptom:** while the bot explained something, saying "हाँ" or "अच्छा" a little louder cut it off mid-sentence and it started answering "हाँ". Dec 6 02:32: 1 of 10 backchannels.
+- **Root cause:** two paths start a turn while the bot talks. The transcript path was already filtered (D-020). The VAD path wasn't: VAD only knows "speech started", and starting the turn broadcasts an InterruptionFrame that cancels the LLM and TTS and drops the queued audio. Once that's done there's nothing left to resume.
+- **Fix:** split "go silent" from "throw the reply away". VAD now only pauses the speaker (the scheduled audio and Pipecat's queue are kept). The transcript, a 0.8 s speech limit or a 1.0 s no-words timeout then decides between resume and interrupt (D-026).
+- **Lesson:** barge-in is two decisions with different deadlines. *Silence* must be instant (≤ 200 ms), but *cancel* can wait for the words, as long as nothing irreversible happens in between. Make the first step reversible.
+
 ### C-016 · Cuts you off while you think aloud (Day 5) [fix built, live test pending]
 - **Symptom:** Dec 6 02:32 mock interview: ~10 times in 30 turns you started talking again 0.03–0.9 s after the bot closed your turn ("war जो होता है।" … "वो, block scoped…"; "नहीं नहीं रुको मैं बता रहा हूँ"). The bot replied to half a thought, and once said "हाँ, वो सवाल पूछा था" about a question you never heard.
 - **Root cause:** three things together. (1) Smart Turn called 7 of them COMPLETE after 200 ms of silence: answers to a quiz have thinking pauses at sentence boundaries. (2) Our own transcript override (C-006 era) ended 3 INCOMPLETE turns 0.25 s after a "।", but Sarvam ends almost every final with "।", so it isn't evidence. (3) When you resumed before the bot's first word, history still saved its unheard reply (C-015 "first" case), so your two halves never merged.
