@@ -1,0 +1,266 @@
+"""Snapshot of what you're looking at: app, window, selection, text near the focus (concept 13).
+
+Read through the Accessibility (AX) tree, the API VoiceOver uses, so no pixels or OCR:
+
+    system-wide → AXFocusedApplication → AXFocusedWindow (AXTitle)
+                                       → AXFocusedUIElement (AXSelectedText, AXValue)
+                                       → a bounded walk of the window (AXStaticText values)
+
+Every attribute read is a synchronous IPC call into that app, so each one is capped at
+`AX_TIMEOUT` and the whole snapshot runs in a thread started when you begin speaking
+(`ContextPrefetcher`, Day 6). Terminal's focused AXTextArea holds the whole scrollback: we keep
+the tail. Chrome and Electron apps (VS Code, Slack) build their web tree only after an
+assistive client asks, so the first read of such an app sets AXManualAccessibility /
+AXEnhancedUserInterface and may come back thin.
+
+Needs the Accessibility permission for the app that runs Bumblebee (TCC). Without it,
+`Snapshot.ax_ok` is False and only the app name (from the window list) is known.
+
+Probe: `uv run python -m bumblebee.context.snapshot --delay 3`, then switch to an app.
+"""
+
+import argparse
+import re
+import time
+from collections import deque
+from dataclasses import dataclass, field
+
+import ApplicationServices as AX
+import Quartz
+
+AX_TIMEOUT = 0.1  # s per attribute read: a hung app can't stall the voice
+WALK_NODES = 400  # max elements visited when the focused element has no text
+WALK_SECS = 0.15
+MAX_CHARS = 1500  # screen text kept for the LLM (~400–600 tokens)
+
+# Apps that build their web-content AX tree lazily (Chromium / Electron)
+LAZY_WEB = {
+    "com.google.Chrome",
+    "com.microsoft.VSCode",
+    "com.todesktop.230313mzl4w4u92",  # Cursor
+    "com.tinyspeck.slackmacgap",
+    "com.hnc.Discord",
+    "notion.id",
+    "com.brave.Browser",
+    "com.microsoft.edgemac",
+}
+_TEXT_ROLES = {"AXStaticText", "AXTextArea", "AXTextField", "AXHeading", "AXLink", "AXCell"}
+_woken: set[int] = set()  # pids we already asked to build their web tree
+
+# Secrets never leave the Mac: API keys, tokens, "password: …" (screen text is sent to the LLM)
+_SECRETS = [
+    re.compile(r"\b(?:sk|pk|rk|gsk|xox[abpr])[-_][A-Za-z0-9_\-]{16,}"),  # OpenAI/Stripe/Groq/Slack
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),  # AWS access key id
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),  # GitHub tokens
+    re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),  # JWT
+    re.compile(
+        r"(?i)(\w*(?:api[_-]?key|secret|token|password|passwd|pwd)\w*)(\s*[:=]\s*)(\S+)"
+    ),  # NAME = value, incl. GROQ_API_KEY=… (over-redacts `max_tokens = 400`: fine)
+    re.compile(r"\b[A-Fa-f0-9]{40,}\b|\b[A-Za-z0-9+/]{48,}={0,2}"),  # long hex / base64 blobs
+]
+
+
+def redact(text: str) -> str:
+    """Replace anything that looks like a credential with [redacted]."""
+    for i, pat in enumerate(_SECRETS):
+        if i == 4:
+            text = pat.sub(lambda m: f"{m.group(1)}{m.group(2)}[redacted]", text)
+        else:
+            text = pat.sub("[redacted]", text)
+    return text
+
+
+def tail(text: str, max_chars: int = MAX_CHARS) -> str:
+    """The last `max_chars` of text, starting on a line boundary (a terminal's newest output)."""
+    text = text.rstrip()
+    if len(text) <= max_chars:
+        return text
+    cut = text[-max_chars:]
+    nl = cut.find("\n")
+    return cut[nl + 1 :] if 0 <= nl < max_chars // 2 else cut
+
+
+@dataclass
+class Snapshot:
+    app: str = ""
+    bundle: str = ""
+    pid: int = 0
+    window: str = ""
+    window_id: int | None = None
+    role: str = ""  # focused element's AX role
+    selection: str = ""
+    text: str = ""  # text near the focus, tail-capped and redacted
+    url: str = ""
+    ax_ok: bool = False  # False = no Accessibility permission (or the app refused)
+    ms: float = 0.0
+    parts_ms: dict = field(default_factory=dict)
+
+    def header(self) -> str:
+        """One line for every turn (~25 tokens)."""
+        bits = [f"app: {self.app or 'unknown'}"]
+        if self.window:
+            bits.append(f"window: {self.window[:80]}")
+        if self.url:
+            bits.append(f"url: {self.url[:100]}")
+        return " · ".join(bits)
+
+    def has_text(self, min_chars: int = 80) -> bool:
+        return len(self.selection) + len(self.text) >= min_chars
+
+
+def trusted(prompt: bool = False) -> bool:
+    """Is this process (its host terminal app) allowed to read other apps? prompt=True asks."""
+    return bool(AX.AXIsProcessTrustedWithOptions({AX.kAXTrustedCheckOptionPrompt: prompt}))
+
+
+def _attr(el, name: str):
+    err, value = AX.AXUIElementCopyAttributeValue(el, name, None)
+    return value if err == AX.kAXErrorSuccess else None
+
+
+def _str(el, name: str) -> str:
+    v = _attr(el, name)
+    return str(v) if isinstance(v, str) else ""
+
+
+def front_window() -> tuple[str, int, int | None]:
+    """(app name, pid, window id) of the front-most normal window. Needs no permission."""
+    opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+    for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:
+        if w.get("kCGWindowLayer") == 0:
+            return (
+                w.get("kCGWindowOwnerName", ""),
+                int(w.get("kCGWindowOwnerPID", 0)),
+                int(w.get("kCGWindowNumber", 0)) or None,
+            )
+    return "", 0, None
+
+
+def _window_id(pid: int) -> int | None:
+    opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+    for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:
+        if w.get("kCGWindowLayer") == 0 and int(w.get("kCGWindowOwnerPID", 0)) == pid:
+            return int(w.get("kCGWindowNumber", 0)) or None
+    return None
+
+
+def _bundle(pid: int) -> str:
+    from AppKit import NSRunningApplication
+
+    app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+    return str(app.bundleIdentifier() or "") if app else ""
+
+
+def _wake_web_tree(app_el, pid: int, bundle: str):
+    """Ask Chromium/Electron to build its web AX tree (once per process)."""
+    if pid in _woken or bundle not in LAZY_WEB:
+        return
+    _woken.add(pid)
+    AX.AXUIElementSetAttributeValue(app_el, "AXManualAccessibility", True)  # Electron
+    if bundle != "com.microsoft.VSCode":
+        AX.AXUIElementSetAttributeValue(app_el, "AXEnhancedUserInterface", True)  # Chrome
+
+
+def _walk_text(root, max_chars: int) -> tuple[str, str]:
+    """Breadth-first text of a window, within a node and time budget. Returns (text, url)."""
+    out, url, size = [], "", 0
+    seen = 0
+    deadline = time.perf_counter() + WALK_SECS
+    queue = deque([root])
+    while queue and seen < WALK_NODES and time.perf_counter() < deadline and size < max_chars * 2:
+        el = queue.popleft()
+        seen += 1
+        role = _str(el, "AXRole")
+        if role == "AXWebArea" and not url:
+            u = _attr(el, "AXURL")
+            url = str(u.absoluteString()) if u is not None and hasattr(u, "absoluteString") else ""
+        if role in _TEXT_ROLES:
+            t = _str(el, "AXValue") or _str(el, "AXTitle") or _str(el, "AXDescription")
+            t = t.strip()
+            if t and (not out or out[-1] != t):
+                out.append(t)
+                size += len(t) + 1
+        for child in _attr(el, "AXChildren") or []:
+            queue.append(child)
+    return "\n".join(out), url
+
+
+def take_snapshot(max_chars: int = MAX_CHARS) -> Snapshot:
+    """Blocking (tens of ms): call it from a thread, never on the event loop."""
+    t0 = time.perf_counter()
+    snap = Snapshot()
+    parts = snap.parts_ms
+
+    system = AX.AXUIElementCreateSystemWide()
+    AX.AXUIElementSetMessagingTimeout(system, AX_TIMEOUT)
+    app_el = _attr(system, "AXFocusedApplication")
+    if app_el is None:  # no permission: the window list still says which app is in front
+        snap.app, snap.pid, snap.window_id = front_window()
+        snap.bundle = _bundle(snap.pid) if snap.pid else ""
+        snap.ms = parts["total"] = (time.perf_counter() - t0) * 1000
+        return snap
+
+    snap.ax_ok = True
+    AX.AXUIElementSetMessagingTimeout(app_el, AX_TIMEOUT)
+    err, pid = AX.AXUIElementGetPid(app_el, None)
+    snap.pid = int(pid) if err == AX.kAXErrorSuccess else 0
+    snap.app = _str(app_el, "AXTitle")
+    snap.bundle = _bundle(snap.pid)
+    _wake_web_tree(app_el, snap.pid, snap.bundle)
+    parts["app"] = (time.perf_counter() - t0) * 1000
+
+    win = _attr(app_el, "AXFocusedWindow")
+    if win is not None:
+        snap.window = _str(win, "AXTitle")
+        doc = _str(win, "AXDocument")  # file URL in document apps
+        snap.url = doc if doc.startswith("http") else ""
+    snap.window_id = _window_id(snap.pid)
+    parts["window"] = (time.perf_counter() - t0) * 1000
+
+    focused = _attr(app_el, "AXFocusedUIElement")
+    if focused is not None:
+        snap.role = _str(focused, "AXRole")
+        snap.selection = redact(_str(focused, "AXSelectedText").strip())[:max_chars]
+        value = _str(focused, "AXValue")
+        if len(value.strip()) >= 40:  # a terminal or editor: the newest text is at the end
+            snap.text = tail(value, max_chars)
+    parts["focus"] = (time.perf_counter() - t0) * 1000
+
+    if not snap.text and win is not None:  # browsers, chat apps: walk the visible tree
+        text, url = _walk_text(win, max_chars)
+        snap.text = tail(text, max_chars)
+        snap.url = snap.url or url
+        parts["walk"] = (time.perf_counter() - t0) * 1000
+
+    snap.text = redact(snap.text)
+    snap.ms = parts["total"] = (time.perf_counter() - t0) * 1000
+    return snap
+
+
+def _probe():
+    ap = argparse.ArgumentParser(description="Print what Bumblebee sees in the front app.")
+    ap.add_argument("--delay", type=float, default=3.0, help="seconds to switch apps first")
+    ap.add_argument("--repeat", type=int, default=2, help="snapshots (the 2nd shows warm cost)")
+    a = ap.parse_args()
+    if not trusted(prompt=True):
+        print(
+            "✗ No Accessibility permission for the app running this (e.g. Terminal).\n"
+            "  System Settings → Privacy & Security → Accessibility → turn it on, then rerun.\n"
+            "  Until then only the front app's name is known."
+        )
+    print(f"Switch to the app to read… ({a.delay:.0f} s)")
+    time.sleep(a.delay)
+    for i in range(a.repeat):
+        s = take_snapshot()
+        timing = " · ".join(f"{k} {v:.0f}" for k, v in s.parts_ms.items())
+        print(f"\n#{i + 1}  {s.ms:.0f} ms  ({timing} ms)  ax_ok={s.ax_ok}")
+        print(f"  {s.header()}  · bundle {s.bundle} · role {s.role} · window id {s.window_id}")
+        print(f"  selection ({len(s.selection)} chars): {s.selection[:200]!r}")
+        print(f"  text ({len(s.text)} chars), last lines:")
+        for line in s.text.splitlines()[-8:]:
+            print(f"    │ {line[:140]}")
+        time.sleep(0.5)
+
+
+if __name__ == "__main__":
+    _probe()
