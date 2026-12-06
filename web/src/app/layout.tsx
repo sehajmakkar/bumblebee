@@ -6,11 +6,37 @@ import "./globals.css";
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
+const title = `${brand.name}: a Hinglish voice agent for your Mac`;
+const description =
+  "Talk to your Mac in Hinglish. Broski answers in under a second, does the clicking, and asks before anything that sends, deletes or buys. Join the waitlist.";
+
+// Absolute URLs for the link preview: the production domain on Vercel,
+// localhost in dev. The OG image itself comes from app/opengraph-image.tsx.
+const site = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : "http://localhost:3210";
+
 export const metadata: Metadata = {
-  title: `${brand.name}: a Hinglish voice agent for your Mac`,
-  description:
-    "Talk to your Mac in Hinglish. Broski answers in under a second, does the clicking, and asks before anything that sends, deletes or buys. Join the waitlist.",
+  metadataBase: new URL(site),
+  title,
+  description,
+  applicationName: brand.name,
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: brand.name,
+    title,
+    description: "Talk to your Mac in Hinglish. It does the clicking, and asks out loud before anything that sends, deletes or buys.",
+    locale: "en_IN",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title,
+    description: "Talk to your Mac in Hinglish. It does the clicking.",
+  },
 };
+
+export const viewport = { themeColor: "#0a0b0d" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
