@@ -83,6 +83,7 @@ web/                    project site
 - [x] **Voice loop:** streaming STT → LLM → TTS, metrics on every turn, barge-in, echo cancellation
 - [x] **Voice depth:** Hinglish endpointing, backchannels, rate-limit fallback, history hygiene
 - [ ] **Screen context** *(in progress)*: app, window, selection and nearby text via Accessibility; vision only when needed
+- [ ] **Pointing:** circle or rest the cursor on code, an error or files and say "ye explain karo" / "in dono ko merge karo"
 - [ ] **Actions:** 6 computer-use tasks with ≥ 8/10 eval success each, spoken confirmation, kill switch
 - [ ] **Wake word:** "bumblebee", hands-free
 - [ ] **Ship:** STT benchmark write-up, demo video

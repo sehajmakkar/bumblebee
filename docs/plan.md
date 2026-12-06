@@ -3,17 +3,19 @@
 **Ship date: Wed Dec 10.** Full-day sessions, with **2 X posts every day** (midday `/post`, evening `/wrap`).
 Rule: each day ends with something you can **demo or measure**. When a day slips, cut a stretch item first and never cut measurement. Scope cuts are listed in D-010.
 
-## Status (Day 4, Fri Dec 5, in progress)
+## Status (Day 6, Sun Dec 7, scope updated by D-028)
 | Day | Build tasks | Routine (devlog · concept notes · 2 posts) | Notes |
 |---|---|---|---|
 | 1 · Dec 2 | ✅ 4/4 | ✅ devlog · 📝 notes 01–06 + 19 (your words pending) · ✅ 2 post drafts | voice loop landed a day early |
 | 2 · Dec 3 | ✅ 4/4 (D-008 mixed script + persona v2 done in Dec 4 catch-up) | ✅ devlog · ✅ 2 post drafts · notes: 04–06 + 19 already written | most of the day went to unplanned AEC (VPIO) |
 | 3 · Dec 4 | ✅ 6/6, Phase 1 exit passed | ✅ devlog · 📝 notes 07–09 (your words pending) · 🟡 evening post only (midday skipped) | **p50 0.64 s** (Groq) · barge-in **5 ms** VAD→silence · 0 silent turns |
-| 4 · Dec 5 | 🟡 STT bench code ✅ (capture, normalizer + metrics, runner, blind review; clips + refs pending, D-023); pulled forward from Day 5: history fix (C-015 ✅), persona v5, backchannel filter (D-020), filler hold (D-021), script filter (D-022). **Needs a live test** | – | **p50 0.68 s / p95 0.76 s** (Groq, 15 turns) · 0/15 collapsed or Roman after the fix |
+| 4 · Dec 5 | ✅ STT bench code (capture, normalizer + metrics, runner, blind review, D-023); history fix (C-015), backchannel filter (D-020), filler hold (D-021), script filter (D-022), rate-limit fallback (D-024). 🟡 10 clips transcribed × 3, review + score pending | ❌ devlog · 📝 notes 10–11 · ❌ posts | **p50 0.68 s / p95 0.76 s** (Groq, 15 turns) |
+| 5 · Dec 6 | ✅ targeted endpointing waits (D-025) + retune, pause-then-decide barge-in (D-026), "Arrow" spiral fix (C-018), markdown strip, `_prev` crash fix (C-019), README, waitlist site. **Voice layer declared done** | 🟡 devlog (plan only) · 📝 notes 12, 09 update · 🟡 launch post drafts | **p50 0.68 s** · audible cut-offs **13% → 6%** · loud "हाँ" resumes · p95 after the retune unmeasured |
+| 6 · Dec 7 | 🟡 screen context built (D-027: AX snapshot, prefetch, router, `<screen>` block), **not yet run against real apps** (needs Accessibility granted) | 📝 note 13 | – |
 
-**Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture.
-**Debt to clear:** your own words for concept notes 01–09 + 19.
-**Open from live runs (for Day 5):** ~~backchannels interrupt via the transcript~~ built (D-020), ~~"और" alone ends a turn~~ built (D-021), ~~other scripts leak into replies~~ built (D-022): all three untested live; a transcript-ended turn cut in while the user kept talking (02:10); occasional Groq TTFT spikes (3–5 s); Groq free-tier limits (C-012). ~~Interrupted-reply fragments pollute the history~~ fixed Day 4 (C-015).
+**Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture, cut-off meter, waitlist site.
+**Debt to clear:** your own words for concept notes 01–13 + 19; Day 4 devlog; Day 5 devlog body.
+**Deferred to Day 9 (by choice):** STT review + score, endpointing eval set (30 + 30 clips), p95 check after the retune.
 
 | Day | Date | Theme | Midday post hook | Evening post hook |
 |---|---|---|---|---|
@@ -22,9 +24,9 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 | 3 | Thu Dec 4 | Measure + interrupt | per-turn latency breakdown | barge-in demo with ms |
 | 4 | Fri Dec 5 | Hinglish STT benchmark | 100-command dataset recorded | Sarvam vs Deepgram vs Whisper table |
 | 5 | Sat Dec 6 | Endpointing + latency trims | filler cut-off rate before/after | V2V p50 under 1 s |
-| 6 | Sun Dec 7 | Screen context | "yeh error kya hai?" demo | context snapshot cost in ms |
-| 7 | Mon Dec 8 | Actions I + wake word | first verbal-confirm action | "Bumblebee" wake → task, hands-free |
-| 8 | Tue Dec 9 | Actions II + evals | browser task via CDP | eval success table |
+| 6 | Sun Dec 7 | Screen context + pointing | "yeh error kya hai?" demo + snapshot cost in ms | circle a function → it explains *that* function |
+| 7 | Mon Dec 8 | Actions I + wake word | point at 2 PDFs → "merge karo" → merged.pdf | "Bumblebee" wake → task, hands-free |
+| 8 | Tue Dec 9 | Actions II + evals | confirmed send ("bhej doon?" → haan) | eval success table, 6 tasks × 10 runs |
 | 9 | Wed Dec 10 | Ship | benchmark write-up | demo video + final numbers |
 
 ---
@@ -64,40 +66,45 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
   - [x] Hinglish filler-aware turn logic + backchannel filter (built Day 4, D-020/D-021; live test pending)
   - [ ] Latency trims (pre-warmed connections, first-clause chunking), re-measure V2V. Phase 2 exit
 
-## Phase 3 · Context (Day 6)
-**Done when:** a snapshot (app, window title, selection, compact AX tree, on-demand screenshot) is built off the critical path. "yeh error kya hai?" works in Terminal, VS Code and Chrome. Non-vision V2V is still < 1.0 s p50.
+## Phase 3 · Context + pointing (Day 6)
+**Done when:** a snapshot (app, window title, selection, compact AX tree, on-demand screenshot) is built off the critical path. "yeh error kya hai?" works in Terminal, VS Code and Chrome. Non-vision V2V is still < 1.0 s p50. **Pointing (D-028):** circling or resting the cursor on something while saying "ye / isko / in dono" resolves to the right target ≥ 8/10 in Terminal, Chrome and Finder; text pointing adds ≤ 50 ms p50; every gesture is logged.
 
-- [ ] **Day 6 · Dec 7**: *Concepts:* macOS Accessibility API + TCC, screenshots + vision models
-  - [ ] pyobjc context reader + screenshot, prefetched on speech start
-  - [ ] Route to the vision model only when the question needs the screen. 3-app test
+- [ ] **Day 6 · Dec 7**: *Concepts:* macOS Accessibility API + TCC (13, written), screenshots + vision models (14), pointer gestures: cursor tracking, circle/dwell detection, AX hit-testing (15)
+  - [x] pyobjc context reader, prefetched on speech start, word router, `<screen>` block (D-027)
+  - [ ] Grant Accessibility, probe 3 apps, live "यह error क्या है?" test, record the analysis (`logs/context.jsonl`)
+  - [ ] Vision: screenshot (full window, or a crop around a point/box) → Gemini, only for visual questions or apps with no readable text; filler line "एक सेकंड, देखता हूँ" while it looks
+  - [ ] Pointer gestures: cursor tracker (30 Hz, last 5 s, no permission) → gesture reader (circle bbox, dwells ≥ 300 ms, hover) over ~1.5 s before speech to speech end → `AXUIElementCopyElementAtPosition` hit-test → Finder file paths / text lines under the circle / screenshot crop → `pointed:` line in the `<screen>` block; `logs/gestures.jsonl`
 
 ## Phase 4 · Actions (Days 7–8)
 **Done when:** 6 tasks each succeed ≥ 8/10 eval runs, 100% of consequential actions are verbally confirmed (tested), ask-the-human works, the kill switch works, and every action is logged.
 
 - [ ] **Day 7 · Dec 8**: *Concepts:* tool calling + agent loops (observe → act → verify), risk gating, wake word / keyword spotting (FAR/FRR)
   - [ ] Executor: risk classes, verbal-confirm gate, kill switch, `logs/actions.jsonl`
-  - [ ] Tier 1 native/AppleScript tasks 1–4. Tier 2 AX typing/clicking
-  - [ ] Wake word "bumblebee" (built-in Porcupine keyword, ~half a day): always-on listener → starts a session. Hotkey stays as a fallback. Measure false accepts over 1 hour of normal use and the miss rate over 20 tries
+  - [ ] Tier 1 native/AppleScript tasks 1, 3, 4. Tier 2 AX typing/clicking
+  - [ ] File tools (D-028): merge PDFs, zip, move (reversible, no confirm), trash (consequential, confirm). They accept **only files you pointed at or selected**; any other path is refused
+  - [ ] Wake word "bumblebee" (built-in Porcupine keyword, a few hours): always-on listener → starts a session. Hotkey stays as a fallback. Measure false accepts over 1 hour of normal use and the miss rate over 20 tries
 - [ ] **Day 8 · Dec 9**: *Concepts:* CDP/Playwright, evals (success rate, flakiness)
-  - [ ] Tier 3 browser (task 6), ask-human-when-stuck
-  - [ ] Eval harness (YAML tasks + success checks, 10 runs each), then harden
+  - [ ] Task 5 (circle → explain → type the fix), task 6 (confirmed send via CDP), ask-human-when-stuck
+  - [ ] Eval harness (YAML tasks + success checks, 10 runs each, dry-run / test data), then harden
 
-**The 6 tasks:**
+**The 6 tasks** (D-028: pointing replaces media/volume and sharpens task 5):
 1. Open or switch app: "VS Code kholo" (T1)
-2. Media + volume control (T1)
+2. **Point at 2+ PDFs in Finder → "in dono ko merge karo"** → `merged.pdf` next to them, originals untouched (pointing + file tool)
 3. Reminder from a Hinglish date: "kal shaam 5 baje yaad dilana" (T1)
 4. Web search / open a site in Chrome (T1)
-5. Explain the on-screen error and type the fix command into the terminal (context + T2)
+5. **Circle the error or code → "ye kya hai?" → explain, then type the fix command** into the terminal (pointing + context + T2)
 6. Draft a Slack/Gmail message, **send only after verbal confirm** (T2/T3, consequential)
 
 ## Ship (Day 9 · Dec 10)
+- [ ] STT review + score → Sarvam vs Deepgram vs Whisper table; p95 check after the endpointing retune
 - [ ] Benchmark + latency write-up (blog/X thread) with real tables
 - [ ] README: architecture, numbers, how to run
-- [ ] 2–3 min demo video: Hinglish chat, interrupt, filler pause, screen explain, confirmed action
+- [ ] 2–3 min demo video built around "circle it and ask": Hinglish chat, interrupt, filler pause, circle → explain, point → merge, confirmed send, wake word
 - [ ] Revise concept notes as interview prep
 
 ## Stretch (only if a day finishes early)
-- Vision fallback tier (screenshot → grounding → click)
+- Bot pointing: a transparent overlay draws a ring around what Bumblebee means ("ये वाला button")
+- Vision click tier (screenshot → grounding → click)
 - TTS naturalness blind A/B
 - Simple long-term memory (session summaries in SQLite)
 
