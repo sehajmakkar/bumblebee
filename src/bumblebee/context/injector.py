@@ -134,6 +134,7 @@ class ScreenContext(FrameProcessor):
             "route": kind,
             "app": snap.app if snap else None,
             "ax_ok": snap.ax_ok if snap else None,
+            "via": snap.via if snap else None,
             "snapshot_ms": round(snap.ms, 1) if snap else None,
             "wait_ms": round(waited, 1),
             "chars": len(snap.selection) + len(snap.text) if snap and kind != "none" else 0,

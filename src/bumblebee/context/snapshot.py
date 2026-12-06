@@ -92,6 +92,7 @@ class Snapshot:
     text: str = ""  # text near the focus, tail-capped and redacted
     url: str = ""
     ax_ok: bool = False  # False = no Accessibility permission (or the app refused)
+    via: str = ""  # "system" (focused app) or "pid" (front window's app, fallback)
     ms: float = 0.0
     parts_ms: dict = field(default_factory=dict)
 
@@ -194,13 +195,23 @@ def take_snapshot(max_chars: int = MAX_CHARS) -> Snapshot:
     system = AX.AXUIElementCreateSystemWide()
     AX.AXUIElementSetMessagingTimeout(system, AX_TIMEOUT)
     app_el = _attr(system, "AXFocusedApplication")
-    if app_el is None:  # no permission: the window list still says which app is in front
+    if app_el is None:
+        # The system-wide query can fail with kAXErrorCannotComplete even when trusted
+        # (seen from the Claude app's shell, and right after an app switch). Asking the
+        # front window's app directly by pid still works, so try that before giving up.
         snap.app, snap.pid, snap.window_id = front_window()
         snap.bundle = _bundle(snap.pid) if snap.pid else ""
-        snap.ms = parts["total"] = (time.perf_counter() - t0) * 1000
-        return snap
+        by_pid = AX.AXUIElementCreateApplication(snap.pid) if snap.pid else None
+        if by_pid is not None:
+            AX.AXUIElementSetMessagingTimeout(by_pid, AX_TIMEOUT)
+        if by_pid is None or _attr(by_pid, "AXTitle") is None:  # no permission
+            snap.ms = parts["total"] = (time.perf_counter() - t0) * 1000
+            return snap
+        app_el = by_pid
+        snap.via = "pid"
 
     snap.ax_ok = True
+    snap.via = snap.via or "system"
     AX.AXUIElementSetMessagingTimeout(app_el, AX_TIMEOUT)
     err, pid = AX.AXUIElementGetPid(app_el, None)
     snap.pid = int(pid) if err == AX.kAXErrorSuccess else 0
@@ -253,7 +264,7 @@ def _probe():
     for i in range(a.repeat):
         s = take_snapshot()
         timing = " · ".join(f"{k} {v:.0f}" for k, v in s.parts_ms.items())
-        print(f"\n#{i + 1}  {s.ms:.0f} ms  ({timing} ms)  ax_ok={s.ax_ok}")
+        print(f"\n#{i + 1}  {s.ms:.0f} ms  ({timing} ms)  ax_ok={s.ax_ok} via={s.via}")
         print(f"  {s.header()}  · bundle {s.bundle} · role {s.role} · window id {s.window_id}")
         print(f"  selection ({len(s.selection)} chars): {s.selection[:200]!r}")
         print(f"  text ({len(s.text)} chars), last lines:")

@@ -6,6 +6,7 @@ Run: uv run bumblebee   (wired headphones on; Ctrl+C to quit)
 import asyncio
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -205,6 +206,9 @@ def build_task(cfg: dict) -> PipelineWorker:
                 "terminal app in System Settings → Privacy & Security → Accessibility."
             )
         prefetcher = ContextPrefetcher(lambda: take_snapshot(c.get("max_chars", 1500)))
+        # The first system-wide AX query in a process fails (kAXErrorCannotComplete);
+        # spend it at startup so the first live turn reads warm (~15 ms, not ~90 ms).
+        threading.Thread(target=take_snapshot, daemon=True, name="ax-warmup").start()
         screen = [
             ScreenContext(
                 prefetcher, ROOT / "logs" / "context.jsonl", RUN_ID, c.get("wait_secs", 0.15)
