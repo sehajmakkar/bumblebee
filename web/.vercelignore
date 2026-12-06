@@ -1,0 +1,4 @@
+# Never upload local signups or secrets
+.data
+.env*
+*.tsbuildinfo

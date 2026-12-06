@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { put } from "@vercel/blob";
 
-// Dev storage: one JSON line per signup in web/.data/ (gitignored).
-// Swap this for a real store (Supabase, Resend audience, a form service) before
-// deploying: serverless filesystems are read-only.
+// Storage. On Vercel: one private JSON blob per signup in the "broski-waitlist"
+// Blob store (BLOB_READ_WRITE_TOKEN is set by the store connection; private
+// means no public URL). Locally, with no token: one JSON line per signup in
+// web/.data/ (gitignored). The email never goes into a pathname.
 const DATA_DIR = path.join(process.cwd(), ".data");
 const FILE = path.join(DATA_DIR, "waitlist.jsonl");
 
@@ -32,8 +35,16 @@ export async function POST(request: Request) {
   };
 
   try {
-    await mkdir(DATA_DIR, { recursive: true });
-    await appendFile(FILE, `${JSON.stringify(row)}\n`, "utf8");
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      await put(`waitlist/${row.at}-${randomUUID().slice(0, 8)}.json`, JSON.stringify(row), {
+        access: "private",
+        contentType: "application/json",
+        addRandomSuffix: false,
+      });
+    } else {
+      await mkdir(DATA_DIR, { recursive: true });
+      await appendFile(FILE, `${JSON.stringify(row)}\n`, "utf8");
+    }
   } catch {
     return Response.json({ error: "Couldn't save that. Try again in a bit." }, { status: 500 });
   }
