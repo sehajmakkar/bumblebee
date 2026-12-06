@@ -107,3 +107,11 @@ def test_failing_snapshot_is_skipped():
 
     snap, _ = asyncio.run(go())
     assert snap is None
+
+
+def test_empty_read_says_so():
+    # C-021: an app that shares no text must not look like "here is the screen"
+    empty = Snapshot(app="Claude", window="Claude", ax_ok=True)
+    assert "nothing readable" in screen_block(empty, "text")
+    assert "nothing readable" not in screen_block(TEXT, "text")
+    assert screen_block(empty, "none") == "<screen>app: Claude · window: Claude</screen>"

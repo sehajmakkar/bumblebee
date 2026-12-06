@@ -22,27 +22,24 @@ Probe: `uv run python -m bumblebee.context.snapshot --delay 3`, then switch to a
 import argparse
 import re
 import time
-from collections import deque
 from dataclasses import dataclass, field
 
 import ApplicationServices as AX
 import Quartz
 
 AX_TIMEOUT = 0.1  # s per attribute read: a hung app can't stall the voice
-WALK_NODES = 400  # max elements visited when the focused element has no text
-WALK_SECS = 0.15
+WALK_NODES = 1500  # max elements visited when the focused element has no text
+WALK_SECS = 0.25  # runs while you speak (prefetch), so it is off the critical path
 MAX_CHARS = 1500  # screen text kept for the LLM (~400–600 tokens)
 
-# Apps that build their web-content AX tree lazily (Chromium / Electron)
-LAZY_WEB = {
+# Browsers: read the page top-down (the rest are read newest-last) and get
+# AXEnhancedUserInterface, which wakes Chromium's web tree but can slow window animations.
+BROWSERS = {
     "com.google.Chrome",
-    "com.microsoft.VSCode",
-    "com.todesktop.230313mzl4w4u92",  # Cursor
-    "com.tinyspeck.slackmacgap",
-    "com.hnc.Discord",
-    "notion.id",
     "com.brave.Browser",
     "com.microsoft.edgemac",
+    "com.apple.Safari",
+    "company.thebrowser.Browser",  # Arc
 }
 _TEXT_ROLES = {"AXStaticText", "AXTextArea", "AXTextField", "AXHeading", "AXLink", "AXCell"}
 _woken: set[int] = set()  # pids we already asked to build their web tree
@@ -153,23 +150,33 @@ def _bundle(pid: int) -> str:
 
 
 def _wake_web_tree(app_el, pid: int, bundle: str):
-    """Ask Chromium/Electron to build its web AX tree (once per process)."""
-    if pid in _woken or bundle not in LAZY_WEB:
+    """Ask Chromium/Electron to build its web AX tree (once per process).
+
+    Every app gets AXManualAccessibility: Electron apps we never listed (the Claude app)
+    need it, and native apps just answer kAXErrorAttributeUnsupported.
+    """
+    if pid in _woken:
         return
     _woken.add(pid)
     AX.AXUIElementSetAttributeValue(app_el, "AXManualAccessibility", True)  # Electron
-    if bundle != "com.microsoft.VSCode":
+    if bundle in BROWSERS:
         AX.AXUIElementSetAttributeValue(app_el, "AXEnhancedUserInterface", True)  # Chrome
 
 
-def _walk_text(root, max_chars: int) -> tuple[str, str]:
-    """Breadth-first text of a window, within a node and time budget. Returns (text, url)."""
+def _walk_text(root, max_chars: int, newest_last: bool = True) -> tuple[str, str]:
+    """Depth-first text of a window, within a node, time and size budget. Returns (text, url).
+
+    Depth-first because Electron/web text sits ~15 levels below hundreds of AXGroup
+    wrappers: a breadth-first walk spends its budget on the wrappers (C-021).
+    newest_last=True walks last child first (chat apps, editors: the newest content is at
+    the bottom, the sidebar at the top) and flips the result back into reading order.
+    """
     out, url, size = [], "", 0
     seen = 0
     deadline = time.perf_counter() + WALK_SECS
-    queue = deque([root])
-    while queue and seen < WALK_NODES and time.perf_counter() < deadline and size < max_chars * 2:
-        el = queue.popleft()
+    stack = [root]
+    while stack and seen < WALK_NODES and time.perf_counter() < deadline and size < max_chars:
+        el = stack.pop()
         seen += 1
         role = _str(el, "AXRole")
         if role == "AXWebArea" and not url:
@@ -181,8 +188,11 @@ def _walk_text(root, max_chars: int) -> tuple[str, str]:
             if t and (not out or out[-1] != t):
                 out.append(t)
                 size += len(t) + 1
-        for child in _attr(el, "AXChildren") or []:
-            queue.append(child)
+        kids = list(_attr(el, "AXChildren") or [])
+        # the stack pops from the end: push in reverse for document order
+        stack.extend(kids if newest_last else reversed(kids))
+    if newest_last:
+        out.reverse()
     return "\n".join(out), url
 
 
@@ -238,7 +248,7 @@ def take_snapshot(max_chars: int = MAX_CHARS) -> Snapshot:
     parts["focus"] = (time.perf_counter() - t0) * 1000
 
     if not snap.text and win is not None:  # browsers, chat apps: walk the visible tree
-        text, url = _walk_text(win, max_chars)
+        text, url = _walk_text(win, max_chars, newest_last=snap.bundle not in BROWSERS)
         snap.text = tail(text, max_chars)
         snap.url = snap.url or url
         parts["walk"] = (time.perf_counter() - t0) * 1000
