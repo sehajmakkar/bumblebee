@@ -28,6 +28,11 @@ backchannel_pause = true        # VAD hears you while the bot talks → PAUSE (n
 backchannel_max_speech_secs = 0.8   # …still talking this long after VAD start → it's a real interruption
 backchannel_words_wait_secs = 1.0   # …you stopped and no words came within this → noise/cough, resume
 
+[context]                 # Day 6: what's on screen, via the Accessibility API (context/)
+enabled = true            # needs Accessibility for the app running Bumblebee (Terminal, iTerm…)
+wait_secs = 0.15          # max wait for the snapshot when the LLM call starts (it's prefetched at speech start)
+max_chars = 1500          # screen text per turn (~400–600 tokens), only on turns about the screen
+
 [echo_guard]              # C-003: text-level backstop. Needed with "pyaudio"; optional with "vpio" (AEC)
 enabled = false           # false → Pipecat default: VAD starts the turn = fast barge-in
 min_novel_words = 2       # while the bot talks: need ≥ 2 words the bot ISN'T saying…

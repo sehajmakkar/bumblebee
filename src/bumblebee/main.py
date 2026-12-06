@@ -29,6 +29,8 @@ from pipecat.turns.user_start.vad_user_turn_start_strategy import VADUserTurnSta
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.config import ROOT, load_config
+from bumblebee.context.injector import ContextPrefetcher, ScreenContext
+from bumblebee.context.snapshot import take_snapshot, trusted
 from bumblebee.hotkey import setup_hotkey
 from bumblebee.pipeline.backchannel import BackchannelUserTurnStartStrategy
 from bumblebee.pipeline.bargein_meter import BargeInMeter
@@ -192,8 +194,27 @@ def build_task(cfg: dict) -> PipelineWorker:
     async def on_user_turn_stopped(_aggregator, _strategy, message):
         cutoffs.turn_stopped(message.content)
 
+    # Day 6: read the screen while you speak (a thread, ~tens of ms), use it when the LLM starts
+    screen = []
+    prefetcher = None
+    if cfg.get("context", {}).get("enabled", False):
+        c = cfg["context"]
+        if not trusted(prompt=True):  # opens the macOS prompt once
+            logger.warning(
+                "🖥️ No Accessibility permission: only the app name is known. Turn it on for this "
+                "terminal app in System Settings → Privacy & Security → Accessibility."
+            )
+        prefetcher = ContextPrefetcher(lambda: take_snapshot(c.get("max_chars", 1500)))
+        screen = [
+            ScreenContext(
+                prefetcher, ROOT / "logs" / "context.jsonl", RUN_ID, c.get("wait_secs", 0.15)
+            )
+        ]
+
     @aggregators.user().event_handler("on_user_turn_started")
     async def on_user_turn_started(_aggregator, _strategy):
+        if prefetcher:
+            prefetcher.start()
         await cutoffs.turn_started()
 
     capture = []
@@ -210,6 +231,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             aggregators.user(),  # VAD + turn detection → "user turn done" → context to LLM
             *capture,  # BUMBLEBEE_CAPTURE=1: save what you say for the STT benchmark
             UserTurnMerger(cfg["llm"].get("history_max_messages", 0)),  # merge + cap history
+            *screen,  # Day 6: <screen> block on this turn's message (prefetched at speech start)
             llm,  # context → streamed text tokens
             ThinkFilter(),  # never speak <think>…</think> (C-009)
             ScriptFilter(),  # only Devanagari + Latin reach the TTS (Bengali/Korean/Cyrillic leaks)
