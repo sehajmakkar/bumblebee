@@ -40,7 +40,7 @@ Newest first. Mark resolved entries with ✅.
 - **Fix:** replies that don't end in । ? ! . stay out of history; the two user turns merge, so the model answers fresh (7de884d).
 - **Lesson:** in a chat loop the model's output is also its next input. One bad reply is a glitch; the same reply saved in history becomes a few-shot example of how to behave. Guard what goes *into* history, not only what comes out of the model.
 
-### C-017 · Loud backchannels still kill the reply (Day 5) [fix built, live test pending]
+### C-017 · Loud backchannels still kill the reply (Day 5) ✅ resolved (Dec 6: a loud "हाँ" no longer stops the bot, tested by hand)
 - **Symptom:** while the bot explained something, saying "हाँ" or "अच्छा" a little louder cut it off mid-sentence and it started answering "हाँ". Dec 6 02:32: 1 of 10 backchannels.
 - **Root cause:** two paths start a turn while the bot talks. The transcript path was already filtered (D-020). The VAD path wasn't: VAD only knows "speech started", and starting the turn broadcasts an InterruptionFrame that cancels the LLM and TTS and drops the queued audio. Once that's done there's nothing left to resume.
 - **Fix:** split "go silent" from "throw the reply away". VAD now only pauses the speaker (the scheduled audio and Pipecat's queue are kept). The transcript, a 0.8 s speech limit or a 1.0 s no-words timeout then decides between resume and interrupt (D-026).
