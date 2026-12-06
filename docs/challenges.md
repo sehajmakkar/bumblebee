@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-021 · "इसको क्या हुआ?" got an invented answer: the Claude app read as empty (Day 6) ✅ fixed, live re-test pending
+- **Symptom:** with the Claude app in front, "इसको क्या हुआ?" got "3 December को कोई खास event नहीं दिखा…". `context.jsonl`: route vision, 0 chars. The `<screen>` block held only the app name.
+- **Root cause (two):** (1) the text walk was breadth-first with a 400-node budget, and Electron/web text sits at depth ~15 under ~400 `AXGroup` wrappers (the Claude app's tree: 2,054 nodes, 32k chars), so the budget ran out on wrappers. The app wasn't in our hard-coded list of lazy Electron apps either. (2) An empty read looked like a normal screen block, so the model filled the gap.
+- **Fix:** depth-first walk (last child first for chat apps and editors, so the newest messages come first and the sidebar last; top-down for browsers), stopping at 1,500 chars; `AXManualAccessibility` set on every app once; an explicit "nothing readable, don't guess" line when the router wanted the screen but got nothing. Claude app 0 → 1,516 chars in 10–19 ms.
+- **Lesson:** tree shape decides the traversal. UI trees are deep and wide at the top, so BFS with a node budget measures wrappers, not content. And the model treats "no data" as permission to guess unless "no data" is said out loud.
+
 ### C-020 · The first Accessibility query in a process fails, even with permission (Day 6) ✅ resolved
 - **Symptom:** the first probe read of Terminal returned only the app name (`ax_ok=False`); the next two read 1,455 chars. From the Claude app's shell, `AXIsProcessTrusted()` was True but `AXFocusedApplication` on the system-wide element failed every time in a fresh process.
 - **Root cause:** the system-wide element returns `kAXErrorCannotComplete` (-25204) in ~0.5 ms on its first use in a process (and sometimes right after an app switch). It isn't a permission problem: an application element made from the front window's pid answers at once. Our code treated any failure as "no permission".
