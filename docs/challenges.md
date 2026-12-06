@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-020 · The first Accessibility query in a process fails, even with permission (Day 6) ✅ resolved
+- **Symptom:** the first probe read of Terminal returned only the app name (`ax_ok=False`); the next two read 1,455 chars. From the Claude app's shell, `AXIsProcessTrusted()` was True but `AXFocusedApplication` on the system-wide element failed every time in a fresh process.
+- **Root cause:** the system-wide element returns `kAXErrorCannotComplete` (-25204) in ~0.5 ms on its first use in a process (and sometimes right after an app switch). It isn't a permission problem: an application element made from the front window's pid answers at once. Our code treated any failure as "no permission".
+- **Fix:** when the system-wide query fails, build `AXUIElementCreateApplication(pid)` from the front window (the window list needs no permission) and read through it; only if that fails too is it "no permission". `Snapshot.via` logs which path served the read. One throwaway snapshot at startup spends the cold query before the first turn.
+- **Lesson:** an error code is not a diagnosis. "Failed" and "not allowed" are different states; check the actual code (-25204 vs -25211 `APIDisabled`) and try a second route before telling the user to change a setting.
+
 ### C-019 · Bot goes silent: ScriptFilter overwrote Pipecat's `_prev` link (Day 5) ✅ resolved
 - **Symptom:** Dec 6 03:58, right after the markdown filter shipped: hundreds of `ScriptFilter#0 exception: 'str' object has no attribute 'queue_frame'` per second, then `maximum recursion depth exceeded`; replies were generated but never spoken.
 - **Root cause:** I stored the last streamed character in `self._prev`. `FrameProcessor` uses `_prev` as its link to the processor before it, so the first frame pushed upstream went to a string. The error frame it raised is also pushed upstream, which failed again: the recursion. The unit tests only pushed downstream, so they passed.
