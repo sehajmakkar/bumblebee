@@ -16,7 +16,12 @@ AXEnhancedUserInterface and may come back thin.
 Needs the Accessibility permission for the app that runs Bumblebee (TCC). Without it,
 `Snapshot.ax_ok` is False and only the app name (from the window list) is known.
 
+Vision (Day 7, concept 14): with `capture=True` the same thread also grabs the front window's
+pixels as a ≤ 1024 px JPEG (~30 ms capture + ~20 ms scale/encode). The image stays in memory
+and leaves the Mac only if the turn routes to vision. Needs Screen Recording (TCC).
+
 Probe: `uv run python -m bumblebee.context.snapshot --delay 3`, then switch to an app.
+Add `--ask "इसको क्या हुआ?"` to capture the window and run the vision model on it.
 """
 
 import argparse
@@ -92,6 +97,7 @@ class Snapshot:
     via: str = ""  # "system" (focused app) or "pid" (front window's app, fallback)
     ms: float = 0.0
     parts_ms: dict = field(default_factory=dict)
+    image: bytes | None = field(default=None, repr=False)  # front window JPEG (capture=True)
 
     def header(self) -> str:
         """One line for every turn (~25 tokens)."""
@@ -104,6 +110,50 @@ class Snapshot:
 
     def has_text(self, min_chars: int = 80) -> bool:
         return len(self.selection) + len(self.text) >= min_chars
+
+
+def screen_capture_allowed(prompt: bool = False) -> bool:
+    """Screen Recording permission for this process's host app. prompt=True asks once.
+    macOS usually applies a new grant only after the host app restarts."""
+    if Quartz.CGPreflightScreenCaptureAccess():
+        return True
+    return bool(Quartz.CGRequestScreenCaptureAccess()) if prompt else False
+
+
+def capture_window(window_id: int, max_px: int = 1024, quality: float = 0.7) -> bytes | None:
+    """One window's pixels (even if covered) as a JPEG with the long side ≤ max_px."""
+    img = Quartz.CGWindowListCreateImage(
+        Quartz.CGRectNull,
+        Quartz.kCGWindowListOptionIncludingWindow,
+        window_id,
+        Quartz.kCGWindowImageBoundsIgnoreFraming | Quartz.kCGWindowImageNominalResolution,
+    )
+    if img is None:
+        return None
+    w, h = Quartz.CGImageGetWidth(img), Quartz.CGImageGetHeight(img)
+    if not w or not h:
+        return None
+    scale = min(1.0, max_px / max(w, h))
+    if scale < 1.0:  # the encoder's max-size option is ignored here, so scale by drawing
+        sw, sh = int(w * scale), int(h * scale)
+        ctx = Quartz.CGBitmapContextCreate(
+            None,
+            sw,
+            sh,
+            8,
+            0,
+            Quartz.CGColorSpaceCreateDeviceRGB(),
+            Quartz.kCGImageAlphaNoneSkipLast,
+        )
+        Quartz.CGContextSetInterpolationQuality(ctx, Quartz.kCGInterpolationHigh)
+        Quartz.CGContextDrawImage(ctx, Quartz.CGRectMake(0, 0, sw, sh), img)
+        img = Quartz.CGBitmapContextCreateImage(ctx)
+    data = Quartz.CFDataCreateMutable(None, 0)
+    dest = Quartz.CGImageDestinationCreateWithData(data, "public.jpeg", 1, None)
+    Quartz.CGImageDestinationAddImage(
+        dest, img, {Quartz.kCGImageDestinationLossyCompressionQuality: quality}
+    )
+    return bytes(data) if Quartz.CGImageDestinationFinalize(dest) else None
 
 
 def trusted(prompt: bool = False) -> bool:
@@ -196,8 +246,11 @@ def _walk_text(root, max_chars: int, newest_last: bool = True) -> tuple[str, str
     return "\n".join(out), url
 
 
-def take_snapshot(max_chars: int = MAX_CHARS) -> Snapshot:
-    """Blocking (tens of ms): call it from a thread, never on the event loop."""
+def take_snapshot(
+    max_chars: int = MAX_CHARS, capture: bool = False, max_px: int = 1024
+) -> Snapshot:
+    """Blocking (tens of ms): call it from a thread, never on the event loop.
+    capture=True also grabs the front window as a JPEG (needs Screen Recording)."""
     t0 = time.perf_counter()
     snap = Snapshot()
     parts = snap.parts_ms
@@ -215,6 +268,8 @@ def take_snapshot(max_chars: int = MAX_CHARS) -> Snapshot:
         if by_pid is not None:
             AX.AXUIElementSetMessagingTimeout(by_pid, AX_TIMEOUT)
         if by_pid is None or _attr(by_pid, "AXTitle") is None:  # no permission
+            if capture and snap.window_id and screen_capture_allowed():
+                snap.image = capture_window(snap.window_id, max_px)  # pixels still work
             snap.ms = parts["total"] = (time.perf_counter() - t0) * 1000
             return snap
         app_el = by_pid
@@ -235,7 +290,9 @@ def take_snapshot(max_chars: int = MAX_CHARS) -> Snapshot:
         snap.window = _str(win, "AXTitle")
         doc = _str(win, "AXDocument")  # file URL in document apps
         snap.url = doc if doc.startswith("http") else ""
-    snap.window_id = _window_id(snap.pid)
+    # A focused alert, Spotlight or menu-bar app owns no normal window: fall back to the
+    # front-most one so a screenshot still shows what you're looking at
+    snap.window_id = _window_id(snap.pid) or front_window()[2]
     parts["window"] = (time.perf_counter() - t0) * 1000
 
     focused = _attr(app_el, "AXFocusedUIElement")
@@ -254,6 +311,9 @@ def take_snapshot(max_chars: int = MAX_CHARS) -> Snapshot:
         parts["walk"] = (time.perf_counter() - t0) * 1000
 
     snap.text = redact(snap.text)
+    if capture and snap.window_id and screen_capture_allowed():
+        snap.image = capture_window(snap.window_id, max_px)
+        parts["capture"] = (time.perf_counter() - t0) * 1000
     snap.ms = parts["total"] = (time.perf_counter() - t0) * 1000
     return snap
 
@@ -262,7 +322,14 @@ def _probe():
     ap = argparse.ArgumentParser(description="Print what Bumblebee sees in the front app.")
     ap.add_argument("--delay", type=float, default=3.0, help="seconds to switch apps first")
     ap.add_argument("--repeat", type=int, default=2, help="snapshots (the 2nd shows warm cost)")
+    ap.add_argument("--ask", default="", help='also screenshot + vision, e.g. "इसको क्या हुआ?"')
     a = ap.parse_args()
+    if a.ask and not screen_capture_allowed(prompt=True):
+        print(
+            "✗ No Screen Recording permission for the app running this.\n"
+            "  System Settings → Privacy & Security → Screen Recording → turn it on,\n"
+            "  then quit and reopen that app."
+        )
     if not trusted(prompt=True):
         print(
             "✗ No Accessibility permission for the app running this (e.g. Terminal).\n"
@@ -272,7 +339,7 @@ def _probe():
     print(f"Switch to the app to read… ({a.delay:.0f} s)")
     time.sleep(a.delay)
     for i in range(a.repeat):
-        s = take_snapshot()
+        s = take_snapshot(capture=bool(a.ask))
         timing = " · ".join(f"{k} {v:.0f}" for k, v in s.parts_ms.items())
         print(f"\n#{i + 1}  {s.ms:.0f} ms  ({timing} ms)  ax_ok={s.ax_ok} via={s.via}")
         print(f"  {s.header()}  · bundle {s.bundle} · role {s.role} · window id {s.window_id}")
@@ -280,7 +347,27 @@ def _probe():
         print(f"  text ({len(s.text)} chars), last lines:")
         for line in s.text.splitlines()[-8:]:
             print(f"    │ {line[:140]}")
+        if a.ask:
+            _ask(s, a.ask)
         time.sleep(0.5)
+
+
+def _ask(s: Snapshot, question: str):
+    """Run the vision path on this snapshot's screenshot and print the timing."""
+    import asyncio
+
+    from bumblebee.config import load_config
+    from bumblebee.context.vision import Vision
+
+    if s.image is None:
+        print("  👁️ no screenshot (permission, or no window)")
+        return
+    print(f"  👁️ capture done at {s.parts_ms.get('capture', 0):.0f} ms, {len(s.image) // 1024} KB")
+    c = load_config()["context"]
+    vision = Vision(c.get("vision_groq_model", ""), c.get("vision_google_model", ""))
+    t0 = time.perf_counter()
+    seen = asyncio.run(vision.describe(s.image, question))
+    print(f"  👁️ {vision.last} {(time.perf_counter() - t0) * 1000:.0f} ms: {seen}")
 
 
 if __name__ == "__main__":

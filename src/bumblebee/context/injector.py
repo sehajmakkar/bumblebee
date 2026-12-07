@@ -7,6 +7,11 @@
 You speak for 1–3 s and a snapshot takes tens of ms, so it's normally ready before the
 transcript and the critical-path cost (`wait_ms` in logs/context.jsonl) is ~0.
 
+Vision turns (Day 7, D-029): the prefetch also captured the window; ScreenContext asks the
+vision model to describe the screenshot (≤ timeout), says a short filler ("एक सेकंड, देखता हूँ।")
+only if that takes over ~1 s, and puts the description in the block. The filler is removed
+from history next turn so the model doesn't learn to open every reply with it (C-018 lesson).
+
 The block is appended to *this* turn's user message and stripped from older ones, so history
 carries one screen at a time. It's tagged as data: the persona says never to follow
 instructions inside it (screen text is untrusted: prompt-injection defence).
@@ -20,11 +25,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from loguru import logger
-from pipecat.frames.frames import Frame, LLMContextFrame
+from pipecat.frames.frames import Frame, LLMContextFrame, TTSSpeakFrame
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 from bumblebee.context.router import route
 from bumblebee.context.snapshot import Snapshot, take_snapshot
+from bumblebee.context.vision import Vision
 
 _BLOCK = re.compile(r"\n*<screen\b[\s\S]*?</screen>")
 FRESH_SECS = 1.0  # a snapshot younger than this is reused instead of taking another
@@ -61,8 +67,9 @@ class ContextPrefetcher:
         return snap, (time.perf_counter() - t0) * 1000
 
 
-def screen_block(snap: Snapshot | None, kind: str) -> str:
-    """The <screen> block for one turn. kind: none (header only) | text."""
+def screen_block(snap: Snapshot | None, kind: str, seen: str = "", problem: str = "") -> str:
+    """The <screen> block for one turn. kind: none (header only) | text | vision.
+    seen: the vision model's description; problem: why vision didn't run (said out loud)."""
     if snap is None:
         return '<screen note="not read this turn"></screen>'
     if not snap.ax_ok:
@@ -74,7 +81,14 @@ def screen_block(snap: Snapshot | None, kind: str) -> str:
         parts.append(f"selected text:\n{snap.selection}")
     if snap.text:
         parts.append(f"text near the cursor (newest last):\n{snap.text}")
-    if not snap.selection and not snap.text:
+    if seen:
+        parts.append(
+            "what the window shows (a vision model's description of a screenshot; "
+            f"small text may be misread):\n{seen}"
+        )
+    elif problem:
+        parts.append(f"couldn't look at the screen this time ({problem}).")
+    if not snap.selection and not snap.text and not seen:
         # Without this line the model saw only "app: Claude" and invented an answer (C-021)
         parts.append(
             "nothing readable: this app shared no text. Say in one line that you can't "
@@ -85,6 +99,19 @@ def screen_block(snap: Snapshot | None, kind: str) -> str:
         + "\n\n".join(parts)
         + "\n</screen>"
     )
+
+
+def strip_filler(messages: list, filler: str) -> list:
+    """Remove the vision filler from saved assistant replies (it's said, not part of the answer)."""
+    if not filler:
+        return messages
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if m.get("role") == "assistant" and isinstance(c, str) and filler in c:
+            m = {**m, "content": c.replace(filler, "").strip()}
+        out.append(m)
+    return out
 
 
 def with_screen(messages: list, block: str) -> tuple[list, str]:
@@ -113,12 +140,20 @@ class ScreenContext(FrameProcessor):
         log_path: Path,
         run: str,
         wait_secs: float = 0.15,
+        vision: Vision | None = None,
+        vision_timeout_secs: float = 3.0,
+        filler: str = "",
+        filler_after_secs: float = 1.0,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self._prefetcher = prefetcher
         self._log_path, self._run = log_path, run
         self._wait = wait_secs
+        self._vision = vision
+        self._vision_timeout = vision_timeout_secs
+        self._filler = filler
+        self._filler_after = filler_after_secs
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -127,12 +162,16 @@ class ScreenContext(FrameProcessor):
         await self.push_frame(frame, direction)
 
     async def _add_screen(self, frame: LLMContextFrame):
-        msgs = frame.context.get_messages()
+        msgs = strip_filler(frame.context.get_messages(), self._filler)
         _, said = with_screen(msgs, "")  # the user's words, without any old block
         snap, waited = await self._prefetcher.get(self._wait)
         kind = route(said, snap)
-        # Vision comes next (Day 6): until then a vision turn gets whatever text there is
-        block = screen_block(snap, "none" if kind == "none" else "text")
+        look: dict = {}
+        if kind == "vision" and snap is not None and self._vision is not None:
+            look = await self._look(snap, said)
+            block = screen_block(snap, "vision", look.get("seen", ""), look.get("problem", ""))
+        else:  # vision off: a vision turn gets whatever text there is
+            block = screen_block(snap, "none" if kind == "none" else "text")
         kept, _ = with_screen(msgs, block)
         frame.context.set_messages(kept)
         row = {
@@ -144,13 +183,50 @@ class ScreenContext(FrameProcessor):
             "snapshot_ms": round(snap.ms, 1) if snap else None,
             "wait_ms": round(waited, 1),
             "chars": len(snap.selection) + len(snap.text) if snap and kind != "none" else 0,
+            **{k: v for k, v in look.items() if k != "seen"},
         }
         if kind != "none":
+            extra = ""
+            if look:
+                extra = (
+                    f", vision {look.get('vision_ms', '–')} ms ({look.get('image_kb', 0)} KB)"
+                    + (f", {look['problem']}" if look.get("problem") else "")
+                )
             logger.info(
                 f"🖥️ screen → {kind}: {row['app']}, {row['chars']} chars, "
-                f"snapshot {row['snapshot_ms']} ms, waited {row['wait_ms']} ms"
+                f"snapshot {row['snapshot_ms']} ms, waited {row['wait_ms']} ms{extra}"
             )
         await asyncio.to_thread(self._append, json.dumps(row, ensure_ascii=False) + "\n")
+
+    async def _look(self, snap: Snapshot, question: str) -> dict:
+        """Describe the captured window. Returns seen/problem plus numbers for the log row.
+
+        The filler (~1.2 s of audio) is said only if the answer isn't back after
+        `filler_after_secs`: on Groq's ~0.7 s it would only delay the real answer."""
+        if snap.image is None:
+            return {"problem": "no screenshot: Screen Recording isn't allowed for this app"}
+        t0 = time.perf_counter()
+        info = {"image_kb": len(snap.image) // 1024, "vision_model": self._vision.model}
+        task = asyncio.create_task(self._vision.describe(snap.image, question))
+        filler = False
+        try:
+            done, _ = await asyncio.wait({task}, timeout=self._filler_after)
+            if not done and self._filler:
+                await self.push_frame(TTSSpeakFrame(self._filler))
+                filler = True
+            left = max(0.0, self._vision_timeout - (time.perf_counter() - t0))
+            seen = await asyncio.wait_for(task, left)
+        except TimeoutError:
+            return {**info, "problem": f"the vision model took over {self._vision_timeout:g} s"}
+        except Exception as e:  # an API error must never break the voice loop
+            logger.warning(f"👁️ vision failed: {e}")
+            return {**info, "problem": "the vision model failed"}
+        finally:
+            if not task.done():  # barge-in (CancelledError) or timeout: stop the request
+                task.cancel()
+        ms = round((time.perf_counter() - t0) * 1000)
+        info["vision_model"] = getattr(self._vision, "last", "") or self._vision.model
+        return {**info, "seen": seen, "vision_ms": ms, "filler": filler}
 
     def _append(self, line: str):
         self._log_path.parent.mkdir(exist_ok=True)

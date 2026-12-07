@@ -31,7 +31,8 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.config import ROOT, load_config
 from bumblebee.context.injector import ContextPrefetcher, ScreenContext
-from bumblebee.context.snapshot import take_snapshot, trusted
+from bumblebee.context.snapshot import screen_capture_allowed, take_snapshot, trusted
+from bumblebee.context.vision import Vision
 from bumblebee.hotkey import setup_hotkey
 from bumblebee.pipeline.backchannel import BackchannelUserTurnStartStrategy
 from bumblebee.pipeline.bargein_meter import BargeInMeter
@@ -198,6 +199,7 @@ def build_task(cfg: dict) -> PipelineWorker:
     # Day 6: read the screen while you speak (a thread, ~tens of ms), use it when the LLM starts
     screen = []
     prefetcher = None
+    vision = None
     if cfg.get("context", {}).get("enabled", False):
         c = cfg["context"]
         if not trusted(prompt=True):  # opens the macOS prompt once
@@ -205,13 +207,34 @@ def build_task(cfg: dict) -> PipelineWorker:
                 "🖥️ No Accessibility permission: only the app name is known. Turn it on for this "
                 "terminal app in System Settings → Privacy & Security → Accessibility."
             )
-        prefetcher = ContextPrefetcher(lambda: take_snapshot(c.get("max_chars", 1500)))
+        if c.get("vision", False):
+            if not screen_capture_allowed(prompt=True):  # opens the macOS prompt once
+                logger.warning(
+                    "👁️ No Screen Recording permission: vision turns will say they can't look. "
+                    "Turn it on for this terminal app (System Settings → Privacy & Security → "
+                    "Screen Recording), then restart that app."
+                )
+            vision = Vision(c.get("vision_groq_model", ""), c.get("vision_google_model", ""))
+        prefetcher = ContextPrefetcher(
+            lambda: take_snapshot(
+                c.get("max_chars", 1500),
+                capture=vision is not None,
+                max_px=c.get("vision_max_px", 1024),
+            )
+        )
         # The first system-wide AX query in a process fails (kAXErrorCannotComplete);
         # spend it at startup so the first live turn reads warm (~15 ms, not ~90 ms).
         threading.Thread(target=take_snapshot, daemon=True, name="ax-warmup").start()
         screen = [
             ScreenContext(
-                prefetcher, ROOT / "logs" / "context.jsonl", RUN_ID, c.get("wait_secs", 0.15)
+                prefetcher,
+                ROOT / "logs" / "context.jsonl",
+                RUN_ID,
+                c.get("wait_secs", 0.15),
+                vision=vision,
+                vision_timeout_secs=c.get("vision_timeout_secs", 3.0),
+                filler=c.get("vision_filler", "") if vision else "",
+                filler_after_secs=c.get("vision_filler_after_secs", 1.0),
             )
         ]
 
@@ -281,7 +304,13 @@ def build_task(cfg: dict) -> PipelineWorker:
         idle_timeout_secs=None,  # don't auto-quit when you go quiet
     )
     worker.gate = gate
-    worker.warm_up = lambda: warm_up_llm(llm, cfg["llm"], PERSONA)  # run at startup
+
+    async def warm_up():  # run at startup, overlapping pipeline start-up
+        await asyncio.gather(
+            warm_up_llm(llm, cfg["llm"], PERSONA), *([vision.warm_up()] if vision else [])
+        )
+
+    worker.warm_up = warm_up
     return worker
 
 

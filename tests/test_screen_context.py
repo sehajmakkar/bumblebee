@@ -6,7 +6,13 @@ import time
 
 import pytest
 
-from bumblebee.context.injector import ContextPrefetcher, screen_block, with_screen
+from bumblebee.context.injector import (
+    ContextPrefetcher,
+    ScreenContext,
+    screen_block,
+    strip_filler,
+    with_screen,
+)
 from bumblebee.context.router import about_screen, route
 from bumblebee.context.snapshot import Snapshot
 
@@ -48,6 +54,11 @@ def test_routes():
     assert route("यह error क्या है?", EMPTY) == "vision"  # nothing readable: needs pixels
     assert route("ये design कैसा दिख रहा है?", TEXT) == "vision"
     assert route("यह error क्या है?", None) == "vision"
+    # Dec 7: "दिख रहा है क्या?" over readable Terminal text must stay on text
+    assert route("मैंने दबा दिया, तुम्हें दिख रहा है क्या?", TEXT) == "text"
+    assert route("ये chart क्या बता रहा है?", TEXT) == "vision"
+    assert route("ये page कैसा लग रहा है?", TEXT) == "vision"
+    assert route("तुम्हें क्या दिख रहा है?", EMPTY) == "vision"
 
 
 def test_history_keeps_one_screen():
@@ -115,3 +126,69 @@ def test_empty_read_says_so():
     assert "nothing readable" in screen_block(empty, "text")
     assert "nothing readable" not in screen_block(TEXT, "text")
     assert screen_block(empty, "none") == "<screen>app: Claude · window: Claude</screen>"
+
+
+def test_vision_block():
+    seen = "TypeError: can't multiply sequence by non-int of type 'str' on line 12"
+    block = screen_block(TEXT, "vision", seen=seen)
+    assert seen in block and "vision model" in block and "nothing readable" not in block
+    failed = screen_block(EMPTY, "vision", problem="the vision model took over 3 s")
+    assert "couldn't look" in failed and "nothing readable" in failed
+
+
+def test_filler_kept_out_of_history():
+    filler = "एक सेकंड, देखता हूँ।"
+    msgs = [
+        {"role": "user", "content": "ये chart क्या है?"},
+        {"role": "assistant", "content": f"{filler} ये sales का bar chart है।"},
+    ]
+    assert strip_filler(msgs, filler)[1]["content"] == "ये sales का bar chart है।"
+    assert strip_filler(msgs, "") == msgs
+
+
+class FakeVision:
+    model = "fake"
+
+    def __init__(self, secs: float, fail: bool = False):
+        self.secs, self.fail = secs, fail
+
+    async def describe(self, jpeg: bytes, question: str) -> str:
+        await asyncio.sleep(self.secs)
+        if self.fail:
+            raise RuntimeError("503")
+        return "a bar chart"
+
+
+def _look(vision, image=b"jpeg", said=None):
+    ctx = ScreenContext(
+        None,
+        None,
+        "test",
+        vision=vision,
+        vision_timeout_secs=0.05,
+        filler="एक सेकंड",
+        filler_after_secs=0.02,
+    )
+
+    async def push(frame, direction=None):
+        said.append(frame.text) if said is not None else None
+
+    ctx.push_frame = push
+    snap = Snapshot(app="Figma", ax_ok=True, image=image)
+    return asyncio.run(ctx._look(snap, "ये क्या है?"))
+
+
+def test_look_outcomes():
+    # each failure becomes a spoken "couldn't look", never a hang or a crash
+    assert _look(FakeVision(0.0))["seen"] == "a bar chart"
+    assert "took over" in _look(FakeVision(0.5))["problem"]
+    assert "failed" in _look(FakeVision(0.0, fail=True))["problem"]
+    assert "Screen Recording" in _look(FakeVision(0.0), image=None)["problem"]
+
+
+def test_filler_only_when_slow():
+    quick, slow = [], []
+    assert _look(FakeVision(0.0), said=quick)["filler"] is False
+    assert quick == []  # a fast answer isn't delayed by ~1.2 s of filler audio
+    assert "took over" in _look(FakeVision(0.5), said=slow)["problem"]
+    assert slow == ["एक सेकंड"]
