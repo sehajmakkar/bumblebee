@@ -3,7 +3,7 @@
 **Ship date: Wed Dec 10.** Full-day sessions, with **2 X posts every day** (midday `/post`, evening `/wrap`).
 Rule: each day ends with something you can **demo or measure**. When a day slips, cut a stretch item first and never cut measurement. Scope cuts are listed in D-010.
 
-## Status (Day 6, Sun Dec 7, scope updated by D-028)
+## Status (Day 7, Mon Dec 8, scope updated by D-028)
 | Day | Build tasks | Routine (devlog · concept notes · 2 posts) | Notes |
 |---|---|---|---|
 | 1 · Dec 2 | ✅ 4/4 | ✅ devlog · 📝 notes 01–06 + 19 (your words pending) · ✅ 2 post drafts | voice loop landed a day early |
@@ -11,7 +11,8 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 | 3 · Dec 4 | ✅ 6/6, Phase 1 exit passed | ✅ devlog · 📝 notes 07–09 (your words pending) · 🟡 evening post only (midday skipped) | **p50 0.64 s** (Groq) · barge-in **5 ms** VAD→silence · 0 silent turns |
 | 4 · Dec 5 | ✅ STT bench code (capture, normalizer + metrics, runner, blind review, D-023); history fix (C-015), backchannel filter (D-020), filler hold (D-021), script filter (D-022), rate-limit fallback (D-024). 🟡 10 clips transcribed × 3, review + score pending | ❌ devlog · 📝 notes 10–11 · ❌ posts | **p50 0.68 s / p95 0.76 s** (Groq, 15 turns) |
 | 5 · Dec 6 | ✅ targeted endpointing waits (D-025) + retune, pause-then-decide barge-in (D-026), "Arrow" spiral fix (C-018), markdown strip, `_prev` crash fix (C-019), README, waitlist site. **Voice layer declared done** | 🟡 devlog (plan only) · 📝 notes 12, 09 update · 🟡 launch post drafts | **p50 0.68 s** · audible cut-offs **13% → 6%** · loud "हाँ" resumes · p95 after the retune unmeasured |
-| 6 · Dec 7 | 🟡 screen context built (D-027: AX snapshot, prefetch, router, `<screen>` block), **not yet run against real apps** (needs Accessibility granted) | 📝 note 13 | – |
+| 6 · Dec 7 | 🟡 screen context built (D-027: AX snapshot, prefetch, router, `<screen>` block), verified live in Terminal and the Claude app (C-020, C-021) | 📝 note 13 | – |
+| 7 · Dec 8 | ✅ vision (D-029: Groq qwen eye, Gemini on 429, conditional filler), window under the pointer + descriptions kept per window (D-030, C-022–C-024). ❌ pointer gestures, executor, tasks, wake word | 📝 note 14 · ❌ devlog · ❌ posts | text turns **p50 0.80 s / p95 1.29 s** (05:01, Groq 429s); first vision turn **1.46 s** |
 
 **Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture, cut-off meter, waitlist site.
 **Debt to clear:** your own words for concept notes 01–13 + 19; Day 4 devlog; Day 5 devlog body.
@@ -71,8 +72,8 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 
 - [ ] **Day 6 · Dec 7**: *Concepts:* macOS Accessibility API + TCC (13, written), screenshots + vision models (14), pointer gestures: cursor tracking, circle/dwell detection, AX hit-testing (15)
   - [x] pyobjc context reader, prefetched on speech start, word router, `<screen>` block (D-027)
-  - [ ] Grant Accessibility, probe 3 apps, live "यह error क्या है?" test, record the analysis (`logs/context.jsonl`)
-  - [ ] Vision: screenshot (full window, or a crop around a point/box) → Gemini, only for visual questions or apps with no readable text; filler line "एक सेकंड, देखता हूँ" while it looks
+  - [x] Grant Accessibility, probe 3 apps, live "यह error क्या है?" test, record the analysis (`logs/context.jsonl`) (Terminal + Claude app; VS Code not tried)
+  - [x] Vision (D-029/D-030): window under the pointer → Groq qwen, Gemini on 429, only for visual questions or apps with no readable text; filler line "एक सेकंड, देखता हूँ" while it looks
   - [ ] Pointer gestures: cursor tracker (30 Hz, last 5 s, no permission) → gesture reader (circle bbox, dwells ≥ 300 ms, hover) over ~1.5 s before speech to speech end → `AXUIElementCopyElementAtPosition` hit-test → Finder file paths / text lines under the circle / screenshot crop → `pointed:` line in the `<screen>` block; `logs/gestures.jsonl`
 
 ## Phase 4 · Actions (Days 7–8)
