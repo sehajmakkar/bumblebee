@@ -24,3 +24,15 @@
 - **Gemini at 4.2–5.1 s would have timed out** under the 4 s cap: timeout raised to 6 s (filler still at 1 s).
 
 **Options for the rate limit (open):** Groq's paid Dev tier (pay per token, much higher per-minute limits) would keep vision on the ~0.7 s path. Without it, expect ~1.4 s for the first vision turn in a minute and ~3–6 s (with a filler) for later ones.
+
+## Live runs 04:44 and 04:46: vision in the voice loop
+**04:44:30 (graph in Chrome, before the fixes):** 9 turns, but **6/9 got no snapshot at all** (`wait_ms` 151 = the full 150 ms budget, then nothing), including all 3 vision turns, so the graph was never captured. At the same moment a probe script of mine hung for > 60 s snapshotting, so Chrome was answering Accessibility very slowly. Root cause in our code: the screenshot was taken inside the AX snapshot, so slow AX blocked the pixels too, and `ContextPrefetcher.start()` reused the still-running read, so **one stuck read blanked every later turn**.
+
+**04:46:58 (after the window-size fix):** vision worked end to end: `🖥️ screen → vision … vision 775 ms (183 KB)` on Groq, V2V **1.51 s** (Pipecat counts the 0.78 s vision call under "turn detection"). But the front window was the Claude app (Bumblebee runs in its terminal panel), so it correctly said "ये chart नहीं है… debug logs". The screenshot is of the window in front **when you start speaking**: click into Chrome first and use the global hotkey.
+
+**Fixes:**
+- The screenshot is its own thread (`capture_front()`: window list + capture, no Accessibility), so a slow app can't hold up vision. Measured: AX 46 ms and capture 91 ms in parallel, 0 ms critical-path wait.
+- A read still running after 2 s is abandoned and a new one started (it can't blank later turns).
+- Reads over 300 ms are logged (`🐢 slow screen read`) with per-stage timing, to catch the Chrome slowness next time.
+
+**Noticed, not fixed:** when the focused element holds ≥ 40 chars (a draft in a chat box), the snapshot keeps only that and skips the window walk (Claude app: 40 chars instead of ~1,490).

@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-022 · Vision never saw the Chrome graph: one slow read blanked the screen for every later turn (Day 7) ✅ fixed, live re-test pending
+- **Symptom:** asking about a graph in Chrome got no vision at all. `context.jsonl`: 6 of 9 turns had no snapshot (`wait_ms` = the full 150 ms budget, then `None`), including all 3 vision turns.
+- **Root cause:** Chrome was answering Accessibility very slowly (a probe script hung > 60 s at the same moment). Two design flaws turned that into a total outage: the screenshot was taken *inside* the AX snapshot, so slow AX blocked the pixels too; and the prefetcher reused an in-flight read, so one stuck read was what every later turn waited on.
+- **Fix:** the screenshot runs in its own thread via the window list (no Accessibility); a read stuck for > 2 s is abandoned and a fresh one started; reads over 300 ms are logged with per-stage timing.
+- **Lesson:** independent inputs need independent failure paths. A single "snapshot" bundling text and pixels meant the weakest source (a busy app's AX tree) decided whether vision worked. And "reuse the in-flight request" is only safe with a staleness limit.
+
 ### C-021 · "इसको क्या हुआ?" got an invented answer: the Claude app read as empty (Day 6) ✅ resolved (verified Dec 8: 1,489 chars)
 - **Symptom:** with the Claude app in front, "इसको क्या हुआ?" got "3 December को कोई खास event नहीं दिखा…". `context.jsonl`: route vision, 0 chars. The `<screen>` block held only the app name.
 - **Root cause (two):** (1) the text walk was breadth-first with a 400-node budget, and Electron/web text sits at depth ~15 under ~400 `AXGroup` wrappers (the Claude app's tree: 2,054 nodes, 32k chars), so the budget ran out on wrappers. The app wasn't in our hard-coded list of lazy Electron apps either. (2) An empty read looked like a normal screen block, so the model filled the gap.
