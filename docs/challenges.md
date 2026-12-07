@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-023 · The eye read the graph right, then the bot invented the numbers (Day 7) open
+- **Symptom:** a bar graph of 80, 56, 60, 30, 48, 40 %. Vision described all six correctly; the next turns answered "2020: 50%", "2021: 20%", "2017: 70%", and "conclude" got "it kept falling" (it rose twice). Corrected to 48, it said "हाँ, सही पकड़ा".
+- **Root cause:** history keeps one screen at a time: older `<screen>` blocks, and the vision description inside them, are stripped. Follow-ups like "2020 में कितना?" have no look words, so they routed to `none` and got only the app name. The model had no numbers and no rule against making them up.
+- **Fix (planned):** re-attach the last description while the same window is in front; persona rule: screen facts come only from the screen block, and a correction you can't check is not agreed to.
+- **Lesson:** grounding has to survive the turn. Perception was correct, and the system still lied, because the memory policy (save tokens, drop old screens) threw away the evidence the follow-up needed. Test follow-ups, not just the first question.
+
 ### C-022 · Vision never saw the Chrome graph: one slow read blanked the screen for every later turn (Day 7) ✅ fixed, live re-test pending
 - **Symptom:** asking about a graph in Chrome got no vision at all. `context.jsonl`: 6 of 9 turns had no snapshot (`wait_ms` = the full 150 ms budget, then `None`), including all 3 vision turns.
 - **Root cause:** Chrome was answering Accessibility very slowly (a probe script hung > 60 s at the same moment). Two design flaws turned that into a total outage: the screenshot was taken *inside* the AX snapshot, so slow AX blocked the pixels too; and the prefetcher reused an in-flight read, so one stuck read was what every later turn waited on.

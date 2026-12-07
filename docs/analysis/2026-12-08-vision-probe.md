@@ -38,3 +38,48 @@
 **Noticed, not fixed:** when the focused element holds ≥ 40 chars (a draft in a chat box), the snapshot keeps only that and skips the window walk (Claude app: 40 chars instead of ~1,490).
 
 **From the full 04:44 log:** with a failed read (`<screen note="not read this turn"></screen>`, empty), "ये Claude का दिख रहा है कुछ।" got **"हाँ, दिख रहा है।"**: a claim to see with no data (the C-021 pattern again; the "don't guess" line existed only for an empty read, not a failed one). Fixed: a failed read on a screen turn now says "couldn't be read… never claim to see anything". Also: reading its own logs, the model turned "0.756s" into "साढ़े सात सेकंड"; Bumblebee looking at its own terminal is a test artefact.
+
+## Live run 04:47: graph in Preview, then follow-up questions
+Test image: a percentage bar graph, 2016–2021 = **80, 56, 60, 30, 48, 40 %**. 11 turns, 3 vision turns attempted.
+
+`latency_report.py --md`, run 2026-12-08 04:47 (the filler turn is excluded):
+
+| Stage | p50 ms | p95 ms | max ms |
+|---|---|---|---|
+| endpointing wait | 200 | 200 | 200 |
+| transcription | 112 | 141 | 148 |
+| turn detection | 3 | 431 | 780 |
+| LLM inference | 214 | 462 | 463 |
+| sentence aggregation | 20 | 51 | 67 |
+| speech synthesis | 93 | 141 | 150 |
+| **TOTAL** | **706** | **1224** | 1508 |
+
+| Turn | What happened | V2V |
+|---|---|---|
+| "ये एक chart है… क्या दर्शा रहा है?" | Vision on **Claude** (Groq 775 ms, 183 KB): "ये chart नहीं है… debug logs" | 1.51 s |
+| "अब एक ये chart है, दिख रहा है?" (Claude minimised) | Groq 429 → **Gemini 2,279 ms** on **Preview** (61 KB); filler at 1.42 s; description **6/6 values correct** | filler 1.42 s, answer **2.93 s** |
+| "इससे क्या conclude कर सकते हैं?" | route `none`; "2016 के बाद लगातार गिरती रही" (wrong: 2018 and 2020 went up) | 0.70 s |
+| "कितनी थी 2020 में?" | route `none`; **"50 प्रतिशत"** (truth 48) | 0.65 s |
+| "But 2020 में तो 48 दिखा रहा है" | "हाँ, सही पकड़ा" (agreed with no data to check) | 0.71 s |
+| "2021 में कितना?" | Groq ITPM 429 → Cerebras; **"20%"** (truth 40) | 0.87 s |
+| "2016 में" | "80%" (right, but only because its own earlier reply said so) | 0.65 s |
+| "2017 में" | Cerebras; **"70%"** (truth 56) | 0.88 s |
+| "नहीं बस thank you" | Cerebras: "कोई बात नहैं, बस मुस्करा दून।" (broken Hindi) | 0.83 s |
+
+**1. Wrong window (turn 2).** The Preview graph was what you were looking at, but `front_window()` takes the top of the z-order, which is the *focused* app: Claude, where Bumblebee runs and where you'd last clicked. Visible ≠ focused when windows sit side by side. Bumblebee's own host window will keep winning this in testing.
+
+**2. Invented numbers (the main bug).** The eye was right: Gemini read all six values correctly. The voice LLM then answered 3 of 4 number questions wrong. Root cause in our code:
+- `with_screen()` strips every older `<screen>` block from history (one screen at a time, to save tokens), so the description, **the only place the numbers lived**, was gone one turn later.
+- Follow-ups ("2020 में कितना?") have no look words, so the router gave them `none`: just `app: Preview · window: testing-graph.webp`. No re-read, no description.
+- With no data and no rule about it, the model filled in plausible numbers. Its own earlier reply had 80% and 30%, so those were right; the rest were invented. And when corrected it agreed ("सही पकड़ा") without being able to check.
+
+**3. Smaller findings.**
+- `strip_filler()` leaves an **empty assistant message** (`{'role': 'assistant', 'content': ''}`) in history where the filler was. Groq and Cerebras accepted it; some APIs reject empty turns.
+- Vision's 2k image tokens + the long screen block pushed the shared Groq budget over: **3 voice turns 429'd → Cerebras** (+~0.2 s each, and worse Hindi: "नहैं", "मुस्करा दून").
+- Barge-in: 3 interrupts, 0.1–0.2 ms VAD→silence; no false cut-offs.
+
+**Proposed fix (not built yet):**
+- Keep the last vision description for that window (app + title) and re-attach it on later turns while the same window is in front, marked with its age. No new image, no extra Groq cost.
+- Persona: numbers and facts about the screen come only from the screen block. If they're not there, say so; never agree to a correction you can't check.
+- Drop the empty assistant message instead of keeping it.
+- Wrong window: prefer the window under the mouse pointer on vision turns (this is the start of Day 6's pointing work).
