@@ -31,7 +31,12 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.config import ROOT, load_config
 from bumblebee.context.injector import ContextPrefetcher, ScreenContext
-from bumblebee.context.snapshot import screen_capture_allowed, take_snapshot, trusted
+from bumblebee.context.snapshot import (
+    capture_front,
+    screen_capture_allowed,
+    take_snapshot,
+    trusted,
+)
 from bumblebee.context.vision import Vision
 from bumblebee.hotkey import setup_hotkey
 from bumblebee.pipeline.backchannel import BackchannelUserTurnStartStrategy
@@ -215,12 +220,10 @@ def build_task(cfg: dict) -> PipelineWorker:
                     "Screen Recording), then restart that app."
                 )
             vision = Vision(c.get("vision_groq_model", ""), c.get("vision_google_model", ""))
+        max_px = c.get("vision_max_px", 1024)
         prefetcher = ContextPrefetcher(
-            lambda: take_snapshot(
-                c.get("max_chars", 1500),
-                capture=vision is not None,
-                max_px=c.get("vision_max_px", 1024),
-            )
+            lambda: take_snapshot(c.get("max_chars", 1500)),
+            capture=(lambda: capture_front(max_px)) if vision else None,
         )
         # The first system-wide AX query in a process fails (kAXErrorCannotComplete);
         # spend it at startup so the first live turn reads warm (~15 ms, not ~90 ms).

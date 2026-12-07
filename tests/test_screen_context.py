@@ -174,8 +174,7 @@ def _look(vision, image=b"jpeg", said=None):
         said.append(frame.text) if said is not None else None
 
     ctx.push_frame = push
-    snap = Snapshot(app="Figma", ax_ok=True, image=image)
-    return asyncio.run(ctx._look(snap, "ये क्या है?"))
+    return asyncio.run(ctx._look(image, "ये क्या है?"))
 
 
 def test_look_outcomes():
@@ -183,7 +182,7 @@ def test_look_outcomes():
     assert _look(FakeVision(0.0))["seen"] == "a bar chart"
     assert "took over" in _look(FakeVision(0.5))["problem"]
     assert "failed" in _look(FakeVision(0.0, fail=True))["problem"]
-    assert "Screen Recording" in _look(FakeVision(0.0), image=None)["problem"]
+    assert "no screenshot" in _look(FakeVision(0.0), image=None)["problem"]
 
 
 def test_filler_only_when_slow():
@@ -192,3 +191,44 @@ def test_filler_only_when_slow():
     assert quick == []  # a fast answer isn't delayed by ~1.2 s of filler audio
     assert "took over" in _look(FakeVision(0.5), said=slow)["problem"]
     assert slow == ["एक सेकंड"]
+
+
+def test_stuck_snapshot_doesnt_blank_later_turns(monkeypatch):
+    # Dec 8 04:44: one slow read was reused, so 6/9 turns got no screen at all
+    import bumblebee.context.injector as inj
+
+    monkeypatch.setattr(inj, "STUCK_SECS", 0.05)
+    calls = []
+
+    def snapshot():
+        calls.append(1)
+        time.sleep(0.3 if len(calls) == 1 else 0.0)  # the first read hangs
+        return Snapshot(app="Chrome", ax_ok=True, text="x" * 100)
+
+    async def turns():
+        p = ContextPrefetcher(snapshot)
+        p.start()
+        first, _ = await p.get(0.02)
+        await asyncio.sleep(0.06)
+        p.start()  # next turn: the old read is stuck, so a new one starts
+        second, _ = await p.get(0.1)
+        return first, second
+
+    first, second = asyncio.run(turns())
+    assert first is None and second is not None and len(calls) == 2
+
+
+def test_screenshot_independent_of_ax():
+    def slow_ax():
+        time.sleep(0.3)
+        return Snapshot(app="Chrome", ax_ok=True)
+
+    async def turn():
+        p = ContextPrefetcher(slow_ax, capture=lambda: Snapshot(app="Chrome", image=b"jpg"))
+        p.start()
+        snap, _ = await p.get(0.05)
+        shot, _ = await p.shot(0.05)
+        return snap, shot
+
+    snap, shot = asyncio.run(turn())
+    assert snap is None and shot.image == b"jpg"  # vision can still look

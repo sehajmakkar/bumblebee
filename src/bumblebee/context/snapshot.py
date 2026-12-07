@@ -156,6 +156,18 @@ def capture_window(window_id: int, max_px: int = 1024, quality: float = 0.7) -> 
     return bytes(data) if Quartz.CGImageDestinationFinalize(dest) else None
 
 
+def capture_front(max_px: int = 1024) -> Snapshot:
+    """The front window's pixels without touching Accessibility (window list + capture only),
+    so a slow or hung app's AX tree can't hold up vision. Runs in its own thread."""
+    t0 = time.perf_counter()
+    snap = Snapshot(via="windowlist")
+    snap.app, snap.pid, snap.window_id = front_window()
+    if snap.window_id and screen_capture_allowed():
+        snap.image = capture_window(snap.window_id, max_px)
+    snap.ms = snap.parts_ms["capture"] = (time.perf_counter() - t0) * 1000
+    return snap
+
+
 def trusted(prompt: bool = False) -> bool:
     """Is this process (its host terminal app) allowed to read other apps? prompt=True asks."""
     return bool(AX.AXIsProcessTrustedWithOptions({AX.kAXTrustedCheckOptionPrompt: prompt}))

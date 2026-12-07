@@ -34,35 +34,69 @@ from bumblebee.context.vision import Vision
 
 _BLOCK = re.compile(r"\n*<screen\b[\s\S]*?</screen>")
 FRESH_SECS = 1.0  # a snapshot younger than this is reused instead of taking another
+STUCK_SECS = 2.0  # a read still running after this is abandoned and a new one started
+SLOW_MS = 300  # snapshots slower than this are logged with their per-stage timing
 
 
 class ContextPrefetcher:
-    """Takes one snapshot per turn in a worker thread, started when you start speaking."""
+    """Per turn, in worker threads started when you start speaking: the AX snapshot, and
+    (with vision on) a screenshot of the front window. They're separate so an app that
+    answers Accessibility slowly can't hold up the screenshot (Dec 8 04:44 run)."""
 
-    def __init__(self, snapshot: Callable[[], Snapshot] = take_snapshot):
-        self._snapshot = snapshot
+    def __init__(
+        self,
+        snapshot: Callable[[], Snapshot] = take_snapshot,
+        capture: Callable[[], Snapshot] | None = None,
+    ):
+        self._snapshot, self._capture = snapshot, capture
         self._task: asyncio.Task | None = None
+        self._shot: asyncio.Task | None = None
         self._started = 0.0
 
     def start(self):
+        age = time.monotonic() - self._started
         if self._task and not self._task.done():
-            return  # one in flight already (pause-then-decide can start a turn twice)
-        if self._task and time.monotonic() - self._started < FRESH_SECS:
+            if age < STUCK_SECS:
+                return  # one in flight already (pause-then-decide can start a turn twice)
+            # abandon it (a thread can't be cancelled) so it can't blank every later turn
+            logger.warning(f"🖥️ snapshot still running after {age:.1f} s: starting a new one")
+        elif self._task and age < FRESH_SECS:
             return
         self._started = time.monotonic()
-        self._task = asyncio.get_running_loop().create_task(asyncio.to_thread(self._snapshot))
+        loop = asyncio.get_running_loop()
+        self._task = loop.create_task(asyncio.to_thread(self._timed, self._snapshot))
+        if self._capture:
+            self._shot = loop.create_task(asyncio.to_thread(self._timed, self._capture))
+
+    @staticmethod
+    def _timed(fn: Callable[[], Snapshot]) -> Snapshot:
+        snap = fn()
+        if snap.ms > SLOW_MS:
+            stages = " · ".join(f"{k} {v:.0f}" for k, v in snap.parts_ms.items())
+            logger.warning(f"🐢 slow screen read: {snap.ms:.0f} ms in {snap.app} ({stages} ms)")
+        return snap
 
     async def get(self, wait_secs: float) -> tuple[Snapshot | None, float]:
         """(snapshot or None, ms spent waiting on the critical path)."""
         if self._task is None:
             self.start()
+        return await self._wait(self._task, wait_secs)
+
+    async def shot(self, wait_secs: float) -> tuple[Snapshot | None, float]:
+        """(the screenshot snapshot or None, ms waited). Only vision turns ask for it."""
+        if self._shot is None:
+            return None, 0.0
+        return await self._wait(self._shot, wait_secs)
+
+    @staticmethod
+    async def _wait(task: asyncio.Task, wait_secs: float) -> tuple[Snapshot | None, float]:
         t0 = time.perf_counter()
         try:
-            snap = await asyncio.wait_for(asyncio.shield(self._task), wait_secs)
+            snap = await asyncio.wait_for(asyncio.shield(task), wait_secs)
         except TimeoutError:
             snap = None  # too slow this turn: answer without it rather than wait
-        except Exception as e:  # an AX failure must never break the voice loop
-            logger.warning(f"🖥️ snapshot failed: {e}")
+        except Exception as e:  # an AX or capture failure must never break the voice loop
+            logger.warning(f"🖥️ screen read failed: {e}")
             snap = None
         return snap, (time.perf_counter() - t0) * 1000
 
@@ -154,6 +188,7 @@ class ScreenContext(FrameProcessor):
         self._vision_timeout = vision_timeout_secs
         self._filler = filler
         self._filler_after = filler_after_secs
+        self._shot_wait = 0.5  # the capture started at speech start; this is only a backstop
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -167,9 +202,16 @@ class ScreenContext(FrameProcessor):
         snap, waited = await self._prefetcher.get(self._wait)
         kind = route(said, snap)
         look: dict = {}
-        if kind == "vision" and snap is not None and self._vision is not None:
-            look = await self._look(snap, said)
-            block = screen_block(snap, "vision", look.get("seen", ""), look.get("problem", ""))
+        shot = None
+        if kind == "vision" and self._vision is not None:
+            shot, shot_wait = await self._prefetcher.shot(self._shot_wait)
+            image = shot.image if shot else None
+            if image is None and snap is not None:
+                image = snap.image  # the probe's combined snapshot, or nothing
+            look = await self._look(image, said)
+            look["shot_wait_ms"] = round(shot_wait, 1)
+            base = snap or shot  # AX may have been too slow; the window list still names the app
+            block = screen_block(base, "vision", look.get("seen", ""), look.get("problem", ""))
         else:  # vision off: a vision turn gets whatever text there is
             block = screen_block(snap, "none" if kind == "none" else "text")
         kept, _ = with_screen(msgs, block)
@@ -177,7 +219,7 @@ class ScreenContext(FrameProcessor):
         row = {
             "run": self._run,
             "route": kind,
-            "app": snap.app if snap else None,
+            "app": (snap or shot).app if (snap or shot) else None,
             "ax_ok": snap.ax_ok if snap else None,
             "via": snap.via if snap else None,
             "snapshot_ms": round(snap.ms, 1) if snap else None,
@@ -198,16 +240,16 @@ class ScreenContext(FrameProcessor):
             )
         await asyncio.to_thread(self._append, json.dumps(row, ensure_ascii=False) + "\n")
 
-    async def _look(self, snap: Snapshot, question: str) -> dict:
+    async def _look(self, image: bytes | None, question: str) -> dict:
         """Describe the captured window. Returns seen/problem plus numbers for the log row.
 
         The filler (~1.2 s of audio) is said only if the answer isn't back after
         `filler_after_secs`: on Groq's ~0.7 s it would only delay the real answer."""
-        if snap.image is None:
-            return {"problem": "no screenshot: Screen Recording isn't allowed for this app"}
+        if image is None:
+            return {"problem": "no screenshot: Screen Recording off, or the capture was too slow"}
         t0 = time.perf_counter()
-        info = {"image_kb": len(snap.image) // 1024, "vision_model": self._vision.model}
-        task = asyncio.create_task(self._vision.describe(snap.image, question))
+        info = {"image_kb": len(image) // 1024, "vision_model": self._vision.model}
+        task = asyncio.create_task(self._vision.describe(image, question))
         filler = False
         try:
             done, _ = await asyncio.wait({task}, timeout=self._filler_after)
