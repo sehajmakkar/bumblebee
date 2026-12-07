@@ -60,6 +60,39 @@ sequenceDiagram
 - `injector.py`: `ScreenContext._look()` (timeout, conditional filler), `strip_filler()`
 - Try it: `uv run --env-file .env python -m bumblebee.context.snapshot --delay 3 --ask "इसको क्या हुआ?"`
 
+## Grounding across turns, and which window (Dec 8, C-023)
+**What and why.** "Describe, then answer" puts the evidence (the description) in one turn's `<screen>` block. History keeps one screen at a time, so that block is stripped the next turn. Follow-ups like "2020 में कितना?" have no look words, so they don't trigger a new look. The model then had **no numbers** and filled in plausible ones (50, 20, 70 for a true 48, 40, 56). The eye was right 6/6; the *memory policy* threw the evidence away.
+
+**How it works now.**
+```mermaid
+flowchart LR
+    v["vision turn<br/>describe screenshot"] --> m["Seen: (window id, title) keys<br/>+ description + time"]
+    f["later turn<br/>route none/text"] --> c{"same window focused<br/>or under the pointer?<br/>age ≤ 180 s"}
+    m --> c
+    c -->|yes| b["block gets: what Preview · graph.webp<br/>showed N s ago: …"]
+    c -->|no| h["header only"]
+```
+- **Cost:** ~100 tokens of text per follow-up; no new image, no Groq image budget. The pointer check reuses the capture the prefetcher already took at speech start (~90 ms in its thread, 0 ms on the critical path).
+- **Staleness guard:** the window id *and* title must match (a new Chrome tab or document changes the title), and the description is labelled with its age and dropped after 180 s (`vision_keep_secs`).
+- **Persona rule:** values about the screen come only from the block. If one isn't there, say so. Agree with a correction only if the block shows it ("हाँ, सही पकड़ा" with no data was sycophancy).
+
+**Which window: pointer before focus.** `front_window()` = top of the z-order = the *focused* app. With two windows side by side, the one you're looking at is often not the focused one (the graph in Preview, focus in Claude, where Bumblebee runs). Vision turns now capture the window under the mouse (`CGEventGetLocation` in the same top-left global points as `kCGWindowBounds`, first hit front to back), falling back to the front window. If that's a different window from the focused one, the focused app's AX text is left out of the block so the two don't mix. This is the first step of pointing (concept 20).
+
+**Check:** why not just keep every old `<screen>` block in history? *Tokens and staleness: each block is up to ~1,500 chars of AX text, and the screen changes. Keeping the one short description, only while its window is still there, gets the grounding without either cost.*
+
+**Interview line:** "Perception was right and the answer was still wrong, because the context policy dropped the evidence after one turn. I made the evidence sticky, keyed to the window it came from, with an age label and an expiry, and told the model that screen facts come only from that evidence."
+
+**Key code** (`context/injector.py`):
+```python
+def recall(self, now, keep_secs, *cands) -> str:
+    age = now - self.t
+    if age > keep_secs:
+        return ""                       # too old: the screen may have changed
+    if not any(c and c.window_id and (c.window_id, c.window) in self.keys for c in cands):
+        return ""                       # not the same window (focused or pointed at)
+    return f"what {self.where} showed when you looked {age:.0f} s ago …:\n{self.text}"
+```
+
 ## Interview questions
 **Q:** Why not send a screenshot to the LLM on every turn, like Clicky does?
 **A:** Cost and latency. A vision call is ~1 s; our whole text turn is 0.73 s. Most screen questions are answerable from the Accessibility tree in ~5–30 ms, so pixels are the fallback for things text can't capture.

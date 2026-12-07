@@ -28,10 +28,10 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
-### C-023 · The eye read the graph right, then the bot invented the numbers (Day 7) open
+### C-023 · The eye read the graph right, then the bot invented the numbers (Day 7) ✅ fixed, live re-test pending
 - **Symptom:** a bar graph of 80, 56, 60, 30, 48, 40 %. Vision described all six correctly; the next turns answered "2020: 50%", "2021: 20%", "2017: 70%", and "conclude" got "it kept falling" (it rose twice). Corrected to 48, it said "हाँ, सही पकड़ा".
 - **Root cause:** history keeps one screen at a time: older `<screen>` blocks, and the vision description inside them, are stripped. Follow-ups like "2020 में कितना?" have no look words, so they routed to `none` and got only the app name. The model had no numbers and no rule against making them up.
-- **Fix (planned):** re-attach the last description while the same window is in front; persona rule: screen facts come only from the screen block, and a correction you can't check is not agreed to.
+- **Fix:** the last description is re-attached (with its age, up to 180 s) while the same window (id + title) is focused or under the pointer; persona rule: screen values come only from the block, and a correction it can't check is not agreed to. Also: vision captures the window under the pointer (the graph beside the focused Claude window had been missed), and the filler-only empty assistant message is dropped (D-030).
 - **Lesson:** grounding has to survive the turn. Perception was correct, and the system still lied, because the memory policy (save tokens, drop old screens) threw away the evidence the follow-up needed. Test follow-ups, not just the first question.
 
 ### C-022 · Vision never saw the Chrome graph: one slow read blanked the screen for every later turn (Day 7) ✅ fixed, live re-test pending

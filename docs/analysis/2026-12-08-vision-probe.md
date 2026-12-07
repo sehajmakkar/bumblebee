@@ -78,7 +78,7 @@ Test image: a percentage bar graph, 2016–2021 = **80, 56, 60, 30, 48, 40 %**. 
 - Vision's 2k image tokens + the long screen block pushed the shared Groq budget over: **3 voice turns 429'd → Cerebras** (+~0.2 s each, and worse Hindi: "नहैं", "मुस्करा दून").
 - Barge-in: 3 interrupts, 0.1–0.2 ms VAD→silence; no false cut-offs.
 
-**Proposed fix (not built yet):**
+**Fix (built Dec 8, D-030; live re-test pending):**
 - Keep the last vision description for that window (app + title) and re-attach it on later turns while the same window is in front, marked with its age. No new image, no extra Groq cost.
 - Persona: numbers and facts about the screen come only from the screen block. If they're not there, say so; never agree to a correction you can't check.
 - Drop the empty assistant message instead of keeping it.
