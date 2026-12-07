@@ -107,15 +107,24 @@ def about_screen(text: str) -> bool:
     return bool(w & _DEICTIC) and (bool(w & _QUESTION) or text.rstrip().endswith("?"))
 
 
+# With a deliberate gesture (circle, dwell after moving), these alone make it a screen turn:
+# "इसको explain करो", "in dono ko dekho" (concept 20)
+_POINTING = _DEICTIC | {"इन", "दोनों", "दोनो", "यहाँ", "यहां", "here", "this", "isko", "ye"}
+
+
+def deictic(text: str) -> bool:
+    return bool(_words(text) & _POINTING)
+
+
 def wants_vision(text: str) -> bool:
     w = _words(text)
     low = text.lower()
     return bool(w & _VISUAL) or any(a in low for a in _APPEARANCE)
 
 
-def route(text: str, snap: Snapshot | None) -> str:
-    """none | text | vision"""
-    if not about_screen(text):
+def route(text: str, snap: Snapshot | None, pointing: bool = False) -> str:
+    """none | text | vision. pointing: a deliberate gesture this turn."""
+    if not about_screen(text) and not (pointing and deictic(text)):
         return "none"
     if wants_vision(text):
         return "vision"

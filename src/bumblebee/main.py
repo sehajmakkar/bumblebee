@@ -31,6 +31,7 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.config import ROOT, load_config
 from bumblebee.context.injector import ContextPrefetcher, ScreenContext
+from bumblebee.context.pointing import PointerTracker
 from bumblebee.context.snapshot import (
     capture_front,
     screen_capture_allowed,
@@ -228,6 +229,10 @@ def build_task(cfg: dict) -> PipelineWorker:
         # The first system-wide AX query in a process fails (kAXErrorCannotComplete);
         # spend it at startup so the first live turn reads warm (~15 ms, not ~90 ms).
         threading.Thread(target=take_snapshot, daemon=True, name="ax-warmup").start()
+        tracker = None
+        if c.get("pointing", False):  # concept 20: the mouse, 30 Hz, last 10 s
+            tracker = PointerTracker()
+            tracker.start()
         screen = [
             ScreenContext(
                 prefetcher,
@@ -240,6 +245,7 @@ def build_task(cfg: dict) -> PipelineWorker:
                 filler_after_secs=c.get("vision_filler_after_secs", 1.0),
                 keep_secs=c.get("vision_keep_secs", 180.0),
                 kept_timeout_secs=c.get("vision_kept_timeout_secs", 3.0),
+                tracker=tracker,
             )
         ]
 

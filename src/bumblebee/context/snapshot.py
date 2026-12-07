@@ -128,6 +128,23 @@ def capture_window(window_id: int, max_px: int = 1024, quality: float = 0.7) -> 
         window_id,
         Quartz.kCGWindowImageBoundsIgnoreFraming | Quartz.kCGWindowImageNominalResolution,
     )
+    return _jpeg(img, max_px, quality)
+
+
+def capture_rect(
+    x: float, y: float, w: float, h: float, max_px: int = 1024, quality: float = 0.8
+) -> bytes | None:
+    """What's visible in a screen rectangle (global points), e.g. a circled region."""
+    img = Quartz.CGWindowListCreateImage(
+        Quartz.CGRectMake(x, y, w, h),
+        Quartz.kCGWindowListOptionOnScreenOnly,
+        Quartz.kCGNullWindowID,
+        Quartz.kCGWindowImageDefault,
+    )
+    return _jpeg(img, max_px, quality)
+
+
+def _jpeg(img, max_px: int, quality: float) -> bytes | None:
     if img is None:
         return None
     w, h = Quartz.CGImageGetWidth(img), Quartz.CGImageGetHeight(img)

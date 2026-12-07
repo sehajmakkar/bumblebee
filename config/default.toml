@@ -41,6 +41,7 @@ vision_filler = "एक सेकंड, देखता हूँ।"  # said o
 vision_filler_after_secs = 1.0  # Groq answers in ~0.7 s (no filler); Gemini's 1.3–6.8 s gets one
 vision_keep_secs = 180.0  # C-023: the last description is re-attached while that window is still focused or under the pointer
 vision_kept_timeout_secs = 3.0  # C-024: vision timeout when earlier descriptions of the window can answer (Gemini took > 6 s)
+pointing = true           # concept 20 (D-028): circle or rest the mouse on something while saying "ये / इसको / in dono"
 
 [echo_guard]              # C-003: text-level backstop. Needed with "pyaudio"; optional with "vpio" (AEC)
 enabled = false           # false → Pipecat default: VAD starts the turn = fast barge-in
