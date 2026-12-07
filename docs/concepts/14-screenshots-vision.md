@@ -78,6 +78,8 @@ flowchart LR
 
 **Which window: pointer before focus.** `front_window()` = top of the z-order = the *focused* app. With two windows side by side, the one you're looking at is often not the focused one (the graph in Preview, focus in Claude, where Bumblebee runs). Vision turns now capture the window under the mouse (`CGEventGetLocation` in the same top-left global points as `kCGWindowBounds`, first hit front to back), falling back to the front window. If that's a different window from the focused one, the focused app's AX text is left out of the block so the two don't mix. This is the first step of pointing (concept 20).
 
+**Then C-024 (05:01 re-test):** one description per window, and each new look overwrote it. The eye answers the *question* ("what's the scale?"), so a narrow look replaced the broad one and the bars were "forgotten". Now looks **accumulate** per window (oldest first, capped at 1,200 chars), and every description starts with a one-sentence overview of the whole window. Rule of thumb: when each observation is question-shaped, memory has to be additive.
+
 **Check:** why not just keep every old `<screen>` block in history? *Tokens and staleness: each block is up to ~1,500 chars of AX text, and the screen changes. Keeping the one short description, only while its window is still there, gets the grounding without either cost.*
 
 **Interview line:** "Perception was right and the answer was still wrong, because the context policy dropped the evidence after one turn. I made the evidence sticky, keyed to the window it came from, with an age label and an expiry, and told the model that screen facts come only from that evidence."

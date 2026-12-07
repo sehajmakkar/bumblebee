@@ -119,3 +119,5 @@ Root cause in our code: one description per window, and a new look **overwrites*
 - **Romanised Hindi is back:** the first 2 replies ("Bhai, main badhiya hoon, aap sunao?") and parts of 2 others were Hindi in English letters, on Groq. That's a script regression to track.
 - **Filler turns:** the answer came 2.9 s after speech end (Gemini 1.3–1.9 s), with the filler at 1.39–1.41 s.
 - **Barge-in:** 5 interrupts, 0.1–0.2 ms VAD→silence.
+
+**Fix (built, D-030 update; live re-test pending):** descriptions accumulate per window, the eye opens with a whole-window overview, and vision gets 3 s when earlier looks exist. Also fixed: the filler wait ignored a vision limit under 1 s.

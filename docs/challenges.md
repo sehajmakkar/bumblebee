@@ -28,10 +28,10 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
-### C-024 · A follow-up look about the scale made the bot forget the graph (Day 7) open
+### C-024 · A follow-up look about the scale made the bot forget the graph (Day 7) ✅ fixed, live re-test pending
 - **Symptom:** with the C-023 fix, number follow-ups were right. Then two questions about the scale label ran vision again. Afterwards "Y axis / X axis / years?" got "2016 से 2020" (truth 2021), then "स्क्रीन पर सिर्फ Scale… दिख रहा है".
 - **Root cause:** one kept description per window, and each new look overwrote it. The eye is prompted to describe only what's relevant to the question, so the scale look returned one line, which replaced the full description of the bars, axes and years.
-- **Fix (proposed):** keep several descriptions per window, newest last, capped in size, instead of replacing; ask the eye for a one-line overview of the whole window before the detail; use a shorter vision timeout when a kept description can already answer.
+- **Fix:** descriptions of the same window accumulate, oldest first, capped at 1,200 chars (oldest dropped). The eye's prompt now starts with one sentence on the whole window (title, axes, every value) before the question's detail (≤ 80 words). With earlier looks on hand, vision gets 3 s instead of 6 s. The test for that found a second bug: the 1 s filler wait ignored a shorter limit; now capped.
 - **Lesson:** a cache of answers to *narrow questions* is not a model of the screen. When each look is question-shaped, memory has to accumulate, or every new question erases what the earlier ones learned.
 
 ### C-023 · The eye read the graph right, then the bot invented the numbers (Day 7) ✅ fixed, live re-test pending
