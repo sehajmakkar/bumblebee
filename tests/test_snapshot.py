@@ -41,3 +41,23 @@ def test_header_without_permission():
     assert Snapshot(app="Terminal").header() == "app: Terminal"
     s = Snapshot(app="Google Chrome", window="localhost:3000", url="http://localhost:3000/")
     assert s.header() == "app: Google Chrome · window: localhost:3000 · url: http://localhost:3000/"
+
+
+def test_hover_bubbles_are_not_the_window(monkeypatch):
+    # Dec 8: Chrome's 10 KB link-hover bubble was captured instead of the page
+    import bumblebee.context.snapshot as snap_mod
+
+    def win(n, pid, w, h, layer=0, alpha=1.0):
+        return {
+            "kCGWindowNumber": n,
+            "kCGWindowOwnerPID": pid,
+            "kCGWindowOwnerName": "Chrome",
+            "kCGWindowLayer": layer,
+            "kCGWindowAlpha": alpha,
+            "kCGWindowBounds": {"Width": w, "Height": h},
+        }
+
+    windows = [win(1, 7, 320, 24), win(2, 7, 900, 600, alpha=0.0), win(3, 7, 1440, 900)]
+    monkeypatch.setattr(snap_mod.Quartz, "CGWindowListCopyWindowInfo", lambda *_: windows)
+    assert snap_mod.front_window() == ("Chrome", 7, 3)
+    assert snap_mod._window_id(7) == 3

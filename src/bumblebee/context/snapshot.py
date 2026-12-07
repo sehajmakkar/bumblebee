@@ -171,24 +171,40 @@ def _str(el, name: str) -> str:
     return str(v) if isinstance(v, str) else ""
 
 
+MIN_WINDOW = (200, 120)  # smaller layer-0 windows are hover bubbles, tooltips, popovers
+
+
+def _normal_windows(pid: int | None = None) -> list[dict]:
+    """On-screen app windows, front to back. Skips Chrome's link-hover bubble and similar
+    small or invisible windows: on Dec 8 one was captured instead of the page (10 KB)."""
+    opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+    out = []
+    for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:
+        if w.get("kCGWindowLayer") != 0 or float(w.get("kCGWindowAlpha", 1.0)) == 0.0:
+            continue
+        if pid is not None and int(w.get("kCGWindowOwnerPID", 0)) != pid:
+            continue
+        b = w.get("kCGWindowBounds") or {}
+        if b.get("Width", 0) < MIN_WINDOW[0] or b.get("Height", 0) < MIN_WINDOW[1]:
+            continue
+        out.append(w)
+    return out
+
+
 def front_window() -> tuple[str, int, int | None]:
     """(app name, pid, window id) of the front-most normal window. Needs no permission."""
-    opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
-    for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:
-        if w.get("kCGWindowLayer") == 0:
-            return (
-                w.get("kCGWindowOwnerName", ""),
-                int(w.get("kCGWindowOwnerPID", 0)),
-                int(w.get("kCGWindowNumber", 0)) or None,
-            )
+    for w in _normal_windows():
+        return (
+            w.get("kCGWindowOwnerName", ""),
+            int(w.get("kCGWindowOwnerPID", 0)),
+            int(w.get("kCGWindowNumber", 0)) or None,
+        )
     return "", 0, None
 
 
 def _window_id(pid: int) -> int | None:
-    opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
-    for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:
-        if w.get("kCGWindowLayer") == 0 and int(w.get("kCGWindowOwnerPID", 0)) == pid:
-            return int(w.get("kCGWindowNumber", 0)) or None
+    for w in _normal_windows(pid):
+        return int(w.get("kCGWindowNumber", 0)) or None
     return None
 
 
