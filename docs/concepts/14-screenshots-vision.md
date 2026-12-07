@@ -1,5 +1,5 @@
 # 14 · Screenshots and vision models
-*Taught: Day 7 (Dec 8) · Used in: `src/bumblebee/context/` (vision path, being built)*
+*Taught: Day 7 (Dec 8) · Used in: `src/bumblebee/context/vision.py`, `snapshot.py` (`capture_window`), `injector.py` (`_look`)*
 
 ## In my words
 > TODO (user): 2–4 lines, as if explaining it to an interviewer.
@@ -19,55 +19,62 @@ Vision is slow (~1 s per call), so it's the fallback, not the default: text firs
 sequenceDiagram
     participant U as You
     participant B as Bumblebee
-    participant G as Gemini 3.5 Flash-Lite (eye)
-    participant Q as Groq qwen (voice)
-    U->>B: "इसको क्या हुआ?" (speech start → AX snapshot + window capture in a thread)
-    B->>B: router: no readable text / visual words → vision
-    B-->>U: "एक सेकंड, देखता हूँ।" (filler, ~0.6 s)
-    B->>G: 1024 px JPEG + the question: "describe what's relevant, ≤ 60 words, quote exact text"
-    G-->>B: "TypeError: can't multiply sequence… line 12" (~0.9–1.1 s)
+    participant G as Eye: Groq qwen3.8 (Gemini on 429)
+    participant Q as Voice: Groq qwen
+    U->>B: "इसको क्या हुआ?" (speech start → AX snapshot + window capture in a thread, ~40 ms)
+    B->>B: router: pixel words, or no readable text → vision
+    B->>G: 1024 px JPEG (~150 KB) + the question: "describe what's relevant, ≤ 60 words"
+    Note over B,U: only if no answer after 1.0 s: "एक सेकंड, देखता हूँ।"
+    G-->>B: "TypeError: can't multiply sequence… line 12" (Groq 0.65–0.92 s)
     B->>Q: history + <screen> block with that description
     Q-->>U: Hinglish answer (+0.2 s LLM, +0.09 s TTS)
 ```
-- **The eye (Gemini)** turns pixels into a short factual English description. **The voice (Groq qwen)** answers in Hinglish with the usual persona and filters.
+- **The eye** turns pixels into a short factual English description. Surprise of the day: the voice model itself (qwen3.8 on Groq) reads images, in ~0.7–0.9 s steady, so it's the eye too; Gemini is the fallback when Groq's per-minute token budget runs out. **The voice (Groq qwen)** answers in Hinglish with the usual persona and filters.
 - Only the *description* goes into history, never the image, so later turns stay cheap and Groq never needs vision.
 
-**4. Fill the silence.** A vision turn takes ~1.6–1.8 s, so the bot says "एक सेकंड, देखता हूँ" right away. You hear something at the normal ~0.6–0.7 s, and the answer follows.
+**4. Fill the silence, only when it helps.** "एक सेकंड, देखता हूँ" is ~1.2 s of audio. On Groq's ~0.7 s answer it would *delay* the real answer, so it's said only if the eye hasn't answered after 1.0 s (the Gemini fallback, 1.3–6.8 s).
 
 ## Numbers to remember
-- Vision shootout, Dec 8 (synthetic Terminal error, 1024×640 JPEG, 23 KB, 3 runs):
+- Capture + scale + JPEG of the front window: **34–48 ms warm** (~110 ms cold); a real 1024 px window ≈ **150 KB** (a flat synthetic one: 23 KB).
+- Eye on a real window (Dec 8):
 
-  | Model | First token | Total | Notes |
-  |---|---|---|---|
-  | **gemini-3.5-flash-lite** (thinking minimal) | 907–920 ms warm | 909–1,097 ms | **7.6 s on the first (cold) call** → warm it up at startup |
-  | gemini-3.1-flash-lite | 4.4–17 s | 4.6–17.5 s | too slow |
-  | gemini-3.8-flash | – | – | 503, overloaded |
-  | gemini-2.5-flash-lite | – | – | 404, retired |
-- Capture: ~59 ms for the full display. One window should be less; measure after permission.
-- Vision V2V budget: 0.2 (endpoint) + 0.1 (STT) + ~1.0 (eye) + 0.2 (Groq) + 0.09 (TTS) ≈ **1.6–1.8 s**, with a filler at ~0.6 s.
-- Text route for comparison: V2V p50 0.73 s (Dec 7 run).
+  | Model | Time | Notes |
+  |---|---|---|
+  | **Groq qwen3.8-27b** | **654–921 ms, steady** | ~1,900 input tokens/image vs 7,000/min free tier shared with the voice → 3rd call in a minute got a 429 |
+  | Gemini 3.5 Flash-Lite | 1.3–6.8 s (median ~2 s) | time is all before the first token (queueing); 1,217 → 398 image tokens didn't help; 3.9–7.6 s cold |
+  | Gemini 3.1 Flash-Lite | 4.6–17 s | too slow |
+  | Gemini 3.8 Flash / 2.5 Flash-Lite | 503 / 404 | overloaded / retired |
+- Vision turn V2V ≈ 0.2 (endpoint) + 0.1 (STT) + ~0.8 (eye) + 0.2 (voice LLM) + 0.09 (TTS) ≈ **1.4 s** on Groq. Text route p50: 0.73 s.
+- Lesson in measuring: a synthetic test image said Gemini takes ~1 s; real windows said 1.3–6.8 s. Measure on real inputs.
 
 ## In Bumblebee
 - Router (D-027, tightened): vision only when the snapshot has **no readable text**, or the words are truly visual (image, photo, chart, design, colour, layout, UI, "कैसा दिख/लग रहा"). "दिख रहा है?" with 1.5k chars of terminal text stays on text (seen in the Dec 7 run).
 - The window is captured in the same speech-start thread as the AX snapshot (~tens of ms, off the critical path). It stays in memory and is thrown away unless the turn routes to vision: **pixels leave the Mac only on vision turns.**
-- Timeout ~3 s: on a timeout or error the block says "couldn't look this time", and the bot says so in one line instead of guessing (the C-021 lesson).
+- Timeout 4 s: on a timeout or error the block says "couldn't look this time", and the bot says so in one line instead of guessing (the C-021 lesson). D-029 has the full decision.
 - **Pointing (D-028) reuses this:** a circled box becomes a crop of the same capture, which is faster and more private than the whole window.
 
 ## Code pointers
 - `src/bumblebee/context/snapshot.py`: `window_id`, `front_window()`
-- (building) `capture_window()`, `describe()`, vision branch in `ScreenContext`
-- Shootout script: scratchpad `vis/shootout.py` (synthetic image, Gemini streaming)
+- `snapshot.py`: `capture_window()` (CGWindowListCreateImage → scale by drawing → JPEG), `take_snapshot(capture=True)`
+- `vision.py`: `Vision.describe()` (Groq → Gemini on 429), `warm_up()`
+- `injector.py`: `ScreenContext._look()` (timeout, conditional filler), `strip_filler()`
+- Try it: `uv run --env-file .env python -m bumblebee.context.snapshot --delay 3 --ask "इसको क्या हुआ?"`
 
 ## Interview questions
 **Q:** Why not send a screenshot to the LLM on every turn, like Clicky does?
 **A:** Cost and latency. A vision call is ~1 s; our whole text turn is 0.73 s. Most screen questions are answerable from the Accessibility tree in ~5–30 ms, so pixels are the fallback for things text can't capture.
 
 **Q:** Why two hops (vision model describes, fast LLM answers) instead of letting the vision model answer?
-**A:** One voice and one persona, and the image never enters history: only a 60-word description does, so later turns stay cheap on a rate-limited LLM. It costs ~200 ms more than one hop. In exchange the "eye" is a swappable tool, and the same path serves the pointing crop.
+**A:** One voice and one persona, and the image never enters history: only a 60-word description does, so later turns stay cheap on a rate-limited LLM. It costs ~200 ms more than one hop. In exchange the "eye" is a swappable tool (Groq first, Gemini on a 429), and the same path serves the pointing crop.
+
+**Q:** Why not always play a "let me look" filler?
+**A:** Because it's ~1.2 s of audio and the fast eye answers in ~0.7 s: the filler would make the answer later. It only plays if the eye hasn't answered after 1 s.
 
 ## Gotchas
 - **Screen Recording** must be granted to the host app, and macOS usually needs that app restarted before the grant applies.
 - Pixels can't be redacted like text: a secret visible in the window goes to the vision provider. Mitigations: vision only on visual turns, only the front window (or the pointed crop), and a description prompt that says never to transcribe keys, passwords or tokens.
-- The first Gemini call is cold (7.6 s): warm it up at startup, like Groq.
+- The first Gemini call is cold (3.9–7.6 s): warm it up at startup, like Groq.
+- `CGWindowListCreateImage` ignores the JPEG encoder's max-size option: scale by drawing into a smaller bitmap context.
+- A focused system alert or Spotlight owns no normal window: fall back to the front-most window id.
 - Vision models misread small text ("multply"): ask them to quote, but treat quoted code as approximate.
 - Text inside a screenshot is still untrusted data: the description goes in the `<screen>` block, tagged as data, never as instructions.
