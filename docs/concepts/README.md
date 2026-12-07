@@ -19,7 +19,7 @@ Each concept gets a crash lesson right before the code that uses it (see learnin
 | 12 | Endpointing: silence vs semantic vs prosody, the latency/cut-off trade-off | 5 · Dec 6 | 📝 notes written · your words pending |
 | 13 | macOS Accessibility API + TCC permissions | 6 · Dec 6 (early) | 📝 notes written · your words pending |
 | 14 | Screenshots and vision models | 7 · Dec 8 | 📝 notes written · your words pending |
-| 20 | Pointer gestures: cursor tracking, circle/dwell detection, AX hit-testing (D-028) | 6 · Dec 7 | ☐ |
+| 20 | [Pointer gestures: cursor tracking, circle/dwell detection, AX hit-testing](20-pointer-gestures.md) (D-028) | 7 · Dec 8 | 📝 |
 | 15 | Tool calling, agent loops, risk gating | 7 · Dec 8 | ☐ |
 | 16 | Wake word / keyword spotting (FAR/FRR) | 7 · Dec 8 | ☐ |
 | 17 | CDP and Playwright | 8 · Dec 9 | ☐ |

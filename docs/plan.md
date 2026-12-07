@@ -12,7 +12,7 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 | 4 · Dec 5 | ✅ STT bench code (capture, normalizer + metrics, runner, blind review, D-023); history fix (C-015), backchannel filter (D-020), filler hold (D-021), script filter (D-022), rate-limit fallback (D-024). 🟡 10 clips transcribed × 3, review + score pending | ❌ devlog · 📝 notes 10–11 · ❌ posts | **p50 0.68 s / p95 0.76 s** (Groq, 15 turns) |
 | 5 · Dec 6 | ✅ targeted endpointing waits (D-025) + retune, pause-then-decide barge-in (D-026), "Arrow" spiral fix (C-018), markdown strip, `_prev` crash fix (C-019), README, waitlist site. **Voice layer declared done** | 🟡 devlog (plan only) · 📝 notes 12, 09 update · 🟡 launch post drafts | **p50 0.68 s** · audible cut-offs **13% → 6%** · loud "हाँ" resumes · p95 after the retune unmeasured |
 | 6 · Dec 7 | 🟡 screen context built (D-027: AX snapshot, prefetch, router, `<screen>` block), verified live in Terminal and the Claude app (C-020, C-021) | 📝 note 13 | – |
-| 7 · Dec 8 | ✅ vision (D-029: Groq qwen eye, Gemini on 429, conditional filler), window under the pointer + descriptions kept per window (D-030, C-022–C-024). ❌ pointer gestures, executor, tasks, wake word | 📝 note 14 · ❌ devlog · ❌ posts | text turns **p50 0.80 s / p95 1.29 s** (05:01, Groq 429s); first vision turn **1.46 s** |
+| 7 · Dec 8 | ✅ vision (D-029: Groq qwen eye, Gemini on 429, conditional filler), window under the pointer + descriptions kept per window (D-030, C-022–C-024). 🟡 pointer gestures built (D-031), live eval pending. ❌ executor, tasks, wake word | 📝 note 14 · ❌ devlog · ❌ posts | text turns **p50 0.80 s / p95 1.29 s** (05:01, Groq 429s); first vision turn **1.46 s** |
 
 **Done beyond plan:** Apple VPIO echo cancellation (D-012), phonetic echo guard, provider factory (3 STT/LLM/TTS swaps), LLM/TTS/STT shootouts, per-session report, analysis records, Mermaid architecture, cut-off meter, waitlist site.
 **Debt to clear:** your own words for concept notes 01–13 + 19; Day 4 devlog; Day 5 devlog body.
@@ -74,7 +74,7 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
   - [x] pyobjc context reader, prefetched on speech start, word router, `<screen>` block (D-027)
   - [x] Grant Accessibility, probe 3 apps, live "यह error क्या है?" test, record the analysis (`logs/context.jsonl`) (Terminal + Claude app; VS Code not tried)
   - [x] Vision (D-029/D-030): window under the pointer → Groq qwen, Gemini on 429, only for visual questions or apps with no readable text; filler line "एक सेकंड, देखता हूँ" while it looks
-  - [ ] Pointer gestures: cursor tracker (30 Hz, last 5 s, no permission) → gesture reader (circle bbox, dwells ≥ 300 ms, hover) over ~1.5 s before speech to speech end → `AXUIElementCopyElementAtPosition` hit-test → Finder file paths / text lines under the circle / screenshot crop → `pointed:` line in the `<screen>` block; `logs/gestures.jsonl`
+  - [x] Pointer gestures (D-031, built Dec 8; live eval ≥ 8/10 per app pending): cursor tracker (30 Hz, last 10 s, no permission) → gesture reader (circle bbox, dwells ≥ 300 ms, hover) over ~1.5 s before speech to speech end → `AXUIElementCopyElementAtPosition` hit-test → Finder file paths / text lines under the circle / screenshot crop → `pointed:` line in the `<screen>` block; `logs/gestures.jsonl`
 
 ## Phase 4 · Actions (Days 7–8)
 **Done when:** 6 tasks each succeed ≥ 8/10 eval runs, 100% of consequential actions are verbally confirmed (tested), ask-the-human works, the kill switch works, and every action is logged.
