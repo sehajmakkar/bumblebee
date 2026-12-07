@@ -105,7 +105,14 @@ def screen_block(snap: Snapshot | None, kind: str, seen: str = "", problem: str 
     """The <screen> block for one turn. kind: none (header only) | text | vision.
     seen: the vision model's description; problem: why vision didn't run (said out loud)."""
     if snap is None:
-        return '<screen note="not read this turn"></screen>'
+        if kind == "none":
+            return '<screen note="not read this turn"></screen>'
+        # Dec 8 04:45: with an empty "not read" block the model said "हाँ, दिख रहा है" anyway
+        return (
+            '<screen note="not read this turn">The screen could not be read this time. '
+            "If asked about it, say in one line that you can't see it right now. "
+            "Never claim to see anything.</screen>"
+        )
     if not snap.ax_ok:
         return f'<screen note="no Accessibility permission">{snap.header()}</screen>'
     if kind == "none":

@@ -232,3 +232,10 @@ def test_screenshot_independent_of_ax():
 
     snap, shot = asyncio.run(turn())
     assert snap is None and shot.image == b"jpg"  # vision can still look
+
+
+def test_failed_read_says_so():
+    # Dec 8 04:45: "ये Claude का दिख रहा है?" + an empty "not read" block → "हाँ, दिख रहा है"
+    assert "can't see it" in screen_block(None, "vision")
+    assert "can't see it" in screen_block(None, "text")
+    assert screen_block(None, "none") == '<screen note="not read this turn"></screen>'
