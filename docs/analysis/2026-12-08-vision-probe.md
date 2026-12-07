@@ -36,3 +36,5 @@
 - Reads over 300 ms are logged (`🐢 slow screen read`) with per-stage timing, to catch the Chrome slowness next time.
 
 **Noticed, not fixed:** when the focused element holds ≥ 40 chars (a draft in a chat box), the snapshot keeps only that and skips the window walk (Claude app: 40 chars instead of ~1,490).
+
+**From the full 04:44 log:** with a failed read (`<screen note="not read this turn"></screen>`, empty), "ये Claude का दिख रहा है कुछ।" got **"हाँ, दिख रहा है।"**: a claim to see with no data (the C-021 pattern again; the "don't guess" line existed only for an empty read, not a failed one). Fixed: a failed read on a screen turn now says "couldn't be read… never claim to see anything". Also: reading its own logs, the model turned "0.756s" into "साढ़े सात सेकंड"; Bumblebee looking at its own terminal is a test artefact.
