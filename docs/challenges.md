@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-025 · Circling a function never told the bot which one (Day 7) [open, fix ready]
+- **Symptom:** first live pointing test in the Claude app's file pane: 11 circles detected with sensible boxes, hit-test in 2–10 ms, but every target had 0 chars. The bot explained whichever function came first in the nearby text, and the user corrected it five times ("नहीं नहीं, इस function का मतलब").
+- **Root cause:** `point_at` tries the native line API first (`AXRangeForPosition` → lines) and only falls back to collecting text by frame overlap if that fails. On Chromium/Electron the query doesn't fail: it returns index 0 for every point, the lines come back as `""`, and the code `continue`d as if it had found the line. The fallback, which finds 87–466 chars in ≤ 10 ms at the same points, never ran. Tests missed it because the live check called `_text_near` directly and the end-to-end test monkeypatched `point_at`.
+- **Fix:** accept the line-API result only when it has text; otherwise fall through to frame overlap. Plus a test with a fake element that answers index 0 and empty lines.
+- **Lesson:** "no error" isn't "it worked". Chromium implements the native text API as a stub that returns a plausible zero. A fallback chain has to judge each step by its output, not its status, and the integration test must run the real chooser, not a mock of it.
+
 ### C-024 · A follow-up look about the scale made the bot forget the graph (Day 7) ✅ fixed, live re-test pending
 - **Symptom:** with the C-023 fix, number follow-ups were right. Then two questions about the scale label ran vision again. Afterwards "Y axis / X axis / years?" got "2016 से 2020" (truth 2021), then "स्क्रीन पर सिर्फ Scale… दिख रहा है".
 - **Root cause:** one kept description per window, and each new look overwrote it. The eye is prompted to describe only what's relevant to the question, so the scale look returned one line, which replaced the full description of the bars, axes and years.

@@ -1,0 +1,67 @@
+# Live run 05:18 (Dec 8): first pointing test
+
+**Setup:** Sarvam saaras:v4 · Groq qwen3.8-27b (Cerebras on 429) · Cartesia sonic-3.6 Dev · VPIO. Pointing on (`config [context] pointing = true`).
+**What the user did:** small talk, then opened `pointing.py` in the Claude app's file pane and circled or rested on one function at a time, asking "इस function का मतलब?", "ये जो if लगाया है?", "ये @ में लिखा है?".
+**Verdict:** gestures were **detected correctly on 13 of 14 screen turns** (11 circles, 3 dwells). But **0 of 12 hit-tests returned any text**, so the bot never knew what was circled. It explained whichever function happened to be first in the 1.5k-char window of nearby text, and the user had to correct it five times.
+
+## Latency (`scripts/latency_report.py --md`)
+
+| Stage | p50 ms | p95 ms | max ms |
+|---|---|---|---|
+| endpointing wait | 200 | 200 | 200 |
+| transcription | 121 | 142 | 142 |
+| turn detection | 6 | 1011 | 1012 |
+| LLM inference | 284 | 607 | 749 |
+| sentence aggregation | 27 | 90 | 98 |
+| speech synthesis | 86 | 92 | 99 |
+| **TOTAL** | **872** | **1707** | 1870 |
+
+16 turns. Two filler holds (below) take p95 to 1.7 s. Without them, p50 is 827 ms and p95 1,164 ms. LLM p95 comes from Cerebras: Groq returned 429 (tokens-per-minute limit) on 6 of the 13 turns that carried a screen block. Cerebras took 434–749 ms, against Groq's 195–338 ms.
+
+## Pointing, turn by turn (`logs/gestures.jsonl`, `logs/context.jsonl`)
+
+| Turns | Gesture | Route | Hit-test | Pointed text | Result |
+|---|---|---|---|---|---|
+| 1–5 (small talk) | rest | none | – | – | correct: no screen |
+| 6 | dwell 0.8 s | none | – | – | correct: no screen question |
+| 7–19 (13 screen turns) | 11 circles (box 143×62 to 385×302 px, 2.0–4.4 s), 2 dwells | text ×12, none ×1 | 1.7–10.5 ms, role `AXStaticText` ×9 / `AXGroup` ×3 | **0 chars ×12** | bot explained the wrong function on 5 turns; user corrected each one |
+
+The only right target came from **selection**: "क्या है ये लिखा हुआ?" with `@dataclass` selected got a correct decorator answer. Selection uses another path (`AXSelectedText`).
+
+### Root cause: on Electron, the line API returns a fake index of 0 and short-circuits the fallback
+
+I probed the same app after the run, hit-testing the Claude window at 30 grid points:
+
+| Step | Native view (Terminal, TextEdit) | Claude app (Electron), all 30 points |
+|---|---|---|
+| `AXRangeForPosition` → index | the real character index | **0** everywhere (not an error) |
+| `_lines(top, bottom)` | the lines | `""` |
+| `_text_near(el, box)` (frame overlap) | – | **87–466 chars in 0.5–9.5 ms** |
+
+In `point_at`, a circle tries the line API first, and if both indexes are not `None` it appends `_lines(...)` and `continue`s. Chromium answers the query with `{0, 0}` instead of an error, so the line path "succeeds" with an empty string, and the frame-text fallback, which works, never runs. Chrome gives the same: `idx 0 0 → lines 0`.
+
+How it got past testing: the frame-text path was validated live in the Claude app by calling `_text_near` directly, and the end-to-end unit test monkeypatches `point_at`. No test covered the step that chooses between the two paths. Logged as **C-025**.
+
+### Second miss: a circle without "ये" routed to `none`
+"नहीं strong sign मतलब।" (the user said "@ sign का मतलब") came 2 s after a circle. It has no deictic word, so `route()` returned `none` and the bot said it couldn't see the code. A circle is deliberate on its own; it shouldn't also need "ये / इस".
+
+## Other findings
+
+| # | Finding | Evidence | Fix idea |
+|---|---|---|---|
+| 1 | **"का मतलब" held as a filler, +1.0 s.** In "इस function का मतलब।", मतलब is the noun "meaning", not the trailing "matlab…" | 2 turns: V2V 1,870 and 1,653 ms; `turn detection` 1,011 ms | treat मतलब as a filler only when it's not after का/की/के |
+| 2 | **Groq 429 on screen turns.** About 1.5k chars of screen text plus Devanagari history crosses the free-tier tokens-per-minute limit | 6/13 screen turns → Cerebras (+150–400 ms) | send the pointed target with a shorter nearby window (≈ 600 chars) when a gesture hit; Dev tier is still your call |
+| 3 | **Cerebras answers drift.** Turn 7 ("इस line का मतलब") answered about its own earlier joke and ignored the screen; turn 15 explained the wrong line for "@" | 2 of 6 Cerebras turns ungrounded | pointing fixes the "which one" part; Cerebras quality is still a known weakness |
+| 4 | **Romanised Hindi came back.** It started on "Hello." (an English-only turn → "sab badhiya, how can I help?") and the history then snowballed | 9 of 18 replies mostly romanised, from both Groq and Cerebras | open (romanised regression); a per-turn reminder when the last reply was romanised is the cheap fix |
+| 5 | **The bot said "Sale"** (साले, a mild slur) to "क्या हाल है साहब के?" | 1 reply | persona line: never use slurs or गाली, even as banter |
+| 6 | STT errors: "बढ़िया" → "बुढ़िया" (the bot then joked about the user's "name"); "@ sign" → "strong sign" | 2 turns | none needed; note for the benchmark set |
+| 7 | Barge-in held up: 9 interruptions, 0.0–0.3 ms VAD→silence, interrupted replies trimmed to what was heard | `bargein.jsonl` | – |
+
+## Fix plan
+1. **C-025:** in `point_at`, take the line-API text only if it's non-empty, otherwise fall through to `_text_near`. Add a test with a fake element that returns index 0 and empty lines, expecting the frame text.
+2. Make a circle route to the screen without a deictic word. A dwell still needs one, since the mouse rests on things by accident.
+3. Make "का/की/के मतलब" at the end of a turn not count as a filler.
+4. When there's a pointed target, cap the nearby text at about 600 chars to cut tokens and 429s.
+5. Add a persona line against slurs.
+
+Re-test the same flow: circle a function in the Claude file pane and ask "इस function का मतलब?". Expect `pointed (circle, N ms)` in the log and `chars > 0`, `used: true` in `gestures.jsonl`.
