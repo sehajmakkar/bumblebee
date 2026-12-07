@@ -83,3 +83,39 @@ Test image: a percentage bar graph, 2016–2021 = **80, 56, 60, 30, 48, 40 %**. 
 - Persona: numbers and facts about the screen come only from the screen block. If they're not there, say so; never agree to a correction you can't check.
 - Drop the empty assistant message instead of keeping it.
 - Wrong window: prefer the window under the mouse pointer on vision turns (this is the start of Day 6's pointing work).
+
+## Live run 05:01: re-test of the C-023 fix
+Same graph (80, 56, 60, 30, 48, 40 %) in Preview beside the focused Claude window, mouse on the graph. 16 turns.
+
+`latency_report.py --md`, run 2026-12-08 05:01 (3 filler turns excluded):
+
+| Stage | p50 ms | p95 ms | max ms |
+|---|---|---|---|
+| endpointing wait | 200 | 200 | 200 |
+| transcription | 114 | 141 | 144 |
+| turn detection | 3 | 332 | 823 |
+| LLM inference | 221 | 695 | 779 |
+| sentence aggregation | 19 | 46 | 49 |
+| speech synthesis | 88 | 116 | 120 |
+| **TOTAL** | **804** | **1290** | 1461 |
+
+**What the fix got right**
+- **Pointer window:** all 14 screen reads came from `pointer` → Preview, although Claude was focused. The first vision turn ran on Groq in 819 ms, V2V 1.46 s.
+- **Kept description:** 12 turns carried it (`kept_desc`). "समझाओ" gave 80 / 30 / 48 / 40, all correct, and "2019 में कितना?" gave 30, correct.
+
+**Why it "forgot the graph" (C-024)**
+| Time | Turn | What happened |
+|---|---|---|
+| 05:01:48 | "और ये scale किस हिसाब से?" | Preview's text dropped from 170 chars to 18 (just the file name), so "no readable text" routed it to **vision**. Groq 429 → Gemini > 6 s → timeout; answered from the kept description. **6.6 s** from end of speech to answer (filler at 1.39 s) |
+| 05:01:56 | "ये जो scale लिखा हुआ है यहां पे" | Vision again (Gemini 1,321 ms). The eye is told to describe *only what's relevant to the question*, so it returned one line: "a label reading Scale : 1 cm = 10% Sales". This **replaced** the full description |
+| 05:02:10–34 | "Y axis पे क्या है?", "और X में", "कौन से years?" | The kept description was now just the scale label. The model guessed "2016 से 2020" (against the new rule, Groq), then said it couldn't see 2021, then "स्क्रीन पर सिर्फ Scale… दिख रहा है" |
+| 05:02:48 | "कुछ नहीं दिख रहा bar graph में?" | "graph" → vision (Gemini 1,875 ms) → full description again → correct |
+
+Root cause in our code: one description per window, and a new look **overwrites** it. Question-focused descriptions are narrow by design, so a narrow follow-up look threw away the broad one.
+
+**Other findings**
+- **One wrong number:** "2018 में?" → "छप्पन percent" (truth 60). The kept description said 60%. That turn had gone to Cerebras (Groq 429), which misread the block.
+- **Groq budget:** 5 voice turns 429'd → Cerebras (LLM 0.41–0.78 s instead of ~0.22 s), and 3 of 4 vision calls → Gemini. The ~150-token kept description and the vision images now share the free-tier budget. Real fix: Groq's Dev tier (open, your call).
+- **Romanised Hindi is back:** the first 2 replies ("Bhai, main badhiya hoon, aap sunao?") and parts of 2 others were Hindi in English letters, on Groq. That's a script regression to track.
+- **Filler turns:** the answer came 2.9 s after speech end (Gemini 1.3–1.9 s), with the filler at 1.39–1.41 s.
+- **Barge-in:** 5 interrupts, 0.1–0.2 ms VAD→silence.
