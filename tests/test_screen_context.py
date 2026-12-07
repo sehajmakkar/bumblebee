@@ -239,3 +239,91 @@ def test_failed_read_says_so():
     assert "can't see it" in screen_block(None, "vision")
     assert "can't see it" in screen_block(None, "text")
     assert screen_block(None, "none") == '<screen note="not read this turn"></screen>'
+
+
+# --- C-023: the description survives the turn; the screenshot follows the pointer ---
+
+CLAUDE = Snapshot(app="Claude", window="Claude", window_id=1, ax_ok=True, text="logs " * 60)
+GRAPH = Snapshot(app="Preview", window="graph.webp", window_id=2, via="pointer", image=b"jpg")
+
+
+class FakePrefetch:
+    def __init__(self, snap, shot):
+        self.snap, self.shot_ = snap, shot
+
+    async def get(self, wait):
+        return self.snap, 0.0
+
+    async def shot(self, wait):
+        return self.shot_, 0.0
+
+
+class FakeContext:
+    def __init__(self, msgs):
+        self.msgs = msgs
+
+    def get_messages(self):
+        return list(self.msgs)
+
+    def set_messages(self, msgs):
+        self.msgs = msgs
+
+
+def _turn(ctx, msgs):
+    from types import SimpleNamespace
+
+    frame = SimpleNamespace(context=FakeContext(msgs))
+    asyncio.run(ctx._add_screen(frame))
+    return frame.context.msgs[-1]["content"]
+
+
+def _ctx(tmp_path, snap, shot, keep_secs=180.0):
+    class Eye(FakeVision):
+        async def describe(self, jpeg, question):
+            return "bar graph: 2016 80%, 2020 48%, 2021 40%"
+
+    return ScreenContext(
+        FakePrefetch(snap, shot),
+        tmp_path / "context.jsonl",
+        "test",
+        vision=Eye(0.0),
+        keep_secs=keep_secs,
+    )
+
+
+def test_pointed_window_wins_over_focused(tmp_path):
+    # Dec 8 04:47: the graph in Preview beside the focused Claude window; Claude was described
+    ctx = _ctx(tmp_path, CLAUDE, GRAPH)
+    block = _turn(ctx, [{"role": "user", "content": "ये chart क्या दिखा रहा है?"}])
+    assert "app: Preview" in block and "2020 48%" in block
+    assert "logs" not in block  # the focused app's text is about a different window
+
+
+def test_description_kept_for_follow_ups(tmp_path):
+    # C-023: "कितनी थी 2020 में?" had no numbers left and got "50 प्रतिशत" (truth 48)
+    ctx = _ctx(tmp_path, CLAUDE, GRAPH)
+    _turn(ctx, [{"role": "user", "content": "ये chart क्या दिखा रहा है?"}])
+    follow = _turn(ctx, [{"role": "user", "content": "कितनी थी 2020 में?"}])
+    assert "2020 48%" in follow and "s ago" in follow
+
+
+def test_description_not_kept_for_another_window(tmp_path):
+    ctx = _ctx(tmp_path, CLAUDE, GRAPH)
+    _turn(ctx, [{"role": "user", "content": "ये chart क्या दिखा रहा है?"}])
+    other = Snapshot(app="Notes", window="todo", window_id=3, via="pointer")
+    ctx._prefetcher = FakePrefetch(CLAUDE, other)
+    assert "48%" not in _turn(ctx, [{"role": "user", "content": "कितनी थी 2020 में?"}])
+
+
+def test_description_expires(tmp_path):
+    ctx = _ctx(tmp_path, CLAUDE, GRAPH, keep_secs=0.0)
+    _turn(ctx, [{"role": "user", "content": "ये chart क्या दिखा रहा है?"}])
+    time.sleep(0.01)
+    assert "48%" not in _turn(ctx, [{"role": "user", "content": "कितनी थी 2020 में?"}])
+
+
+def test_filler_only_reply_is_dropped():
+    # Dec 8: the filler said on its own left {'role': 'assistant', 'content': ''} in history
+    filler = "एक सेकंड, देखता हूँ।"
+    msgs = [{"role": "user", "content": "ये?"}, {"role": "assistant", "content": filler}]
+    assert strip_filler(msgs, filler) == msgs[:1]

@@ -156,12 +156,45 @@ def capture_window(window_id: int, max_px: int = 1024, quality: float = 0.7) -> 
     return bytes(data) if Quartz.CGImageDestinationFinalize(dest) else None
 
 
+def pointer() -> tuple[float, float] | None:
+    """Mouse position in global points (top-left origin, same space as window bounds)."""
+    ev = Quartz.CGEventCreate(None)
+    if ev is None:
+        return None
+    p = Quartz.CGEventGetLocation(ev)
+    return p.x, p.y
+
+
+def window_at(x: float, y: float) -> dict | None:
+    """The top-most normal window under a point (the list is front to back)."""
+    for w in _normal_windows():
+        b = w.get("kCGWindowBounds") or {}
+        bx, by = b.get("X", 0), b.get("Y", 0)
+        if bx <= x < bx + b.get("Width", 0) and by <= y < by + b.get("Height", 0):
+            return w
+    return None
+
+
 def capture_front(max_px: int = 1024) -> Snapshot:
-    """The front window's pixels without touching Accessibility (window list + capture only),
-    so a slow or hung app's AX tree can't hold up vision. Runs in its own thread."""
+    """The pixels of the window you're pointing at (else the front window), without touching
+    Accessibility (window list + capture only), so a slow app's AX tree can't hold up vision.
+
+    Pointer first: on Dec 8 the graph sat in Preview *beside* the focused Claude window, and
+    "front" (= focused) captured Claude. Runs in its own thread."""
     t0 = time.perf_counter()
-    snap = Snapshot(via="windowlist")
-    snap.app, snap.pid, snap.window_id = front_window()
+    snap = Snapshot(via="front")
+    pos = pointer()
+    w = window_at(*pos) if pos else None
+    if w is None:
+        ws = _normal_windows()
+        w = ws[0] if ws else None
+    else:
+        snap.via = "pointer"
+    if w is not None:
+        snap.app = w.get("kCGWindowOwnerName", "")
+        snap.pid = int(w.get("kCGWindowOwnerPID", 0))
+        snap.window_id = int(w.get("kCGWindowNumber", 0)) or None
+        snap.window = str(w.get("kCGWindowName") or "")  # needs Screen Recording; else ""
     if snap.window_id and screen_capture_allowed():
         snap.image = capture_window(snap.window_id, max_px)
     snap.ms = snap.parts_ms["capture"] = (time.perf_counter() - t0) * 1000

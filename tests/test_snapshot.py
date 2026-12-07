@@ -61,3 +61,35 @@ def test_hover_bubbles_are_not_the_window(monkeypatch):
     monkeypatch.setattr(snap_mod.Quartz, "CGWindowListCopyWindowInfo", lambda *_: windows)
     assert snap_mod.front_window() == ("Chrome", 7, 3)
     assert snap_mod._window_id(7) == 3
+
+
+def test_capture_follows_the_pointer(monkeypatch):
+    # Dec 8 04:47: the graph in Preview sat beside the focused Claude window
+    import bumblebee.context.snapshot as snap_mod
+
+    def win(n, name, x, w, title):
+        return {
+            "kCGWindowNumber": n,
+            "kCGWindowOwnerPID": n * 10,
+            "kCGWindowOwnerName": name,
+            "kCGWindowName": title,
+            "kCGWindowLayer": 0,
+            "kCGWindowBounds": {"X": x, "Y": 0, "Width": w, "Height": 900},
+        }
+
+    windows = [win(1, "Claude", 0, 800, "Claude"), win(2, "Preview", 800, 640, "graph.webp")]
+    monkeypatch.setattr(snap_mod.Quartz, "CGWindowListCopyWindowInfo", lambda *_: windows)
+    monkeypatch.setattr(snap_mod, "screen_capture_allowed", lambda *_: True)
+    monkeypatch.setattr(snap_mod, "capture_window", lambda wid, px: f"jpg{wid}".encode())
+
+    monkeypatch.setattr(snap_mod, "pointer", lambda: (1000.0, 300.0))
+    shot = snap_mod.capture_front()
+    assert (shot.app, shot.window, shot.via, shot.image) == (
+        "Preview",
+        "graph.webp",
+        "pointer",
+        b"jpg2",
+    )
+
+    monkeypatch.setattr(snap_mod, "pointer", lambda: (5000.0, 300.0))  # off every window
+    assert snap_mod.capture_front().app == "Claude"
