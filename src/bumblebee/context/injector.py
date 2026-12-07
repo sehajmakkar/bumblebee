@@ -25,7 +25,7 @@ import json
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from loguru import logger
@@ -40,6 +40,7 @@ _BLOCK = re.compile(r"\n*<screen\b[\s\S]*?</screen>")
 FRESH_SECS = 1.0  # a snapshot younger than this is reused instead of taking another
 STUCK_SECS = 2.0  # a read still running after this is abandoned and a new one started
 SLOW_MS = 300  # snapshots slower than this are logged with their per-stage timing
+KEPT_CHARS = 1200  # kept vision descriptions per window (~300 tokens); oldest dropped first
 
 
 class ContextPrefetcher:
@@ -107,31 +108,48 @@ class ContextPrefetcher:
 
 @dataclass
 class Seen:
-    """The last vision description, and the windows it belongs to: (window id, title) as
-    Accessibility and the window list each name it, since the two titles can differ."""
+    """What the vision model saw in one window, and the windows it belongs to: (window id,
+    title) as Accessibility and the window list each name it, since the two titles differ.
+
+    Looks accumulate, newest last (C-024): each description answers one question, so a
+    narrow follow-up look ("the scale label") must not replace the full one (the bars)."""
 
     keys: set
     where: str  # "Preview · testing-graph.webp"
-    text: str
-    t: float  # time.monotonic()
+    looks: list = field(default_factory=list)  # [(time.monotonic(), description)], oldest first
+
+    def add(self, t: float, text: str):
+        self.looks.append((t, text))
+        while len(self.looks) > 1 and sum(len(x) for _, x in self.looks) > KEPT_CHARS:
+            self.looks.pop(0)
 
     def recall(self, now: float, keep_secs: float, *cands: Snapshot | None) -> str:
-        """The description again if one of this turn's windows is the same window, else ""."""
-        age = now - self.t
-        if age > keep_secs:
+        """The descriptions again if one of this turn's windows is the same window, else ""."""
+        fresh = [(t, x) for t, x in self.looks if now - t <= keep_secs]
+        if not fresh:
             return ""
         if not any(c and c.window_id and (c.window_id, c.window) in self.keys for c in cands):
             return ""
+        lines = "\n".join(f"- {now - t:.0f} s ago: {x}" for t, x in fresh)
         return (
-            f"what {self.where} showed when you looked {age:.0f} s ago (a vision model's "
-            f"description; still on screen):\n{self.text}"
+            f"what {self.where} showed when you looked earlier (a vision model's descriptions, "
+            f"oldest first; still on screen):\n{lines}"
         )
 
 
-def remember(seen: str, now: float, base: Snapshot, *cands: Snapshot | None) -> Seen:
+def remember(
+    seen: str, now: float, base: Snapshot, *cands: Snapshot | None, prev: Seen | None = None
+) -> Seen:
+    """Add a description: to `prev` if it's the same window, else start a new Seen."""
     keys = {(c.window_id, c.window) for c in (base, *cands) if c and c.window_id == base.window_id}
+    if prev is not None and prev.keys & keys:
+        prev.keys |= keys
+        prev.add(now, seen)
+        return prev
     where = " · ".join(x for x in (base.app, base.window[:80]) if x) or "the window"
-    return Seen(keys, where, seen, now)
+    out = Seen(keys, where)
+    out.add(now, seen)
+    return out
 
 
 def screen_block(
@@ -167,15 +185,15 @@ def screen_block(
         parts.append(f"selected text:\n{snap.selection}")
     if snap.text:
         parts.append(f"text near the cursor (newest last):\n{snap.text}")
+    if earlier:
+        parts.append(earlier)
     if seen:
         parts.append(
-            "what the window shows (a vision model's description of a screenshot; "
+            "what the window shows now (a vision model's description of a screenshot; "
             f"small text may be misread):\n{seen}"
         )
     elif problem:
         parts.append(f"couldn't look at the screen this time ({problem}).")
-    if earlier and not seen:
-        parts.append(earlier)
     if not snap.selection and not snap.text and not seen and not earlier:
         # Without this line the model saw only "app: Claude" and invented an answer (C-021)
         parts.append(
@@ -235,6 +253,7 @@ class ScreenContext(FrameProcessor):
         filler: str = "",
         filler_after_secs: float = 1.0,
         keep_secs: float = 180.0,
+        kept_timeout_secs: float = 3.0,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -247,6 +266,7 @@ class ScreenContext(FrameProcessor):
         self._filler_after = filler_after_secs
         self._shot_wait = 0.5  # the capture started at speech start; this is only a backstop
         self._keep_secs = keep_secs
+        self._kept_timeout = kept_timeout_secs
         self._seen: Seen | None = None  # last description, re-attached while its window stays
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
@@ -267,7 +287,10 @@ class ScreenContext(FrameProcessor):
             image = shot.image if shot else None
             if image is None and snap is not None:
                 image = snap.image  # the probe's combined snapshot, or nothing
-            look = await self._look(image, said)
+            earlier = self._recall(snap, shot)
+            # with earlier looks to answer from, a slow eye isn't worth 6 s (C-024: 6.6 s turn)
+            timeout = min(self._vision_timeout, self._kept_timeout) if earlier else None
+            look = await self._look(image, said, timeout)
             look["shot_wait_ms"] = round(shot_wait, 1)
             # The screenshot is of the window under the pointer; if that isn't the focused
             # window, the focused app's AX text is about something else, so leave it out.
@@ -276,8 +299,7 @@ class ScreenContext(FrameProcessor):
                 base = shot
             seen = look.get("seen", "")
             if seen and base is not None:
-                self._seen = remember(seen, time.monotonic(), base, snap, shot)
-            earlier = "" if seen else self._recall(snap, shot)
+                self._seen = remember(seen, time.monotonic(), base, snap, shot, prev=self._seen)
             block = screen_block(base, "vision", seen, look.get("problem", ""), earlier)
         else:  # vision off: a vision turn gets whatever text there is
             if self._seen is not None:
@@ -320,11 +342,14 @@ class ScreenContext(FrameProcessor):
             return ""
         return self._seen.recall(time.monotonic(), self._keep_secs, *cands)
 
-    async def _look(self, image: bytes | None, question: str) -> dict:
+    async def _look(
+        self, image: bytes | None, question: str, limit_secs: float | None = None
+    ) -> dict:
         """Describe the captured window. Returns seen/problem plus numbers for the log row.
 
         The filler (~1.2 s of audio) is said only if the answer isn't back after
         `filler_after_secs`: on Groq's ~0.7 s it would only delay the real answer."""
+        limit = limit_secs or self._vision_timeout
         if image is None:
             return {"problem": "no screenshot: Screen Recording off, or the capture was too slow"}
         t0 = time.perf_counter()
@@ -332,14 +357,14 @@ class ScreenContext(FrameProcessor):
         task = asyncio.create_task(self._vision.describe(image, question))
         filler = False
         try:
-            done, _ = await asyncio.wait({task}, timeout=self._filler_after)
-            if not done and self._filler:
+            done, _ = await asyncio.wait({task}, timeout=min(self._filler_after, limit))
+            if not done and self._filler and limit > self._filler_after:
                 await self.push_frame(TTSSpeakFrame(self._filler))
                 filler = True
-            left = max(0.0, self._vision_timeout - (time.perf_counter() - t0))
+            left = max(0.0, limit - (time.perf_counter() - t0))
             seen = await asyncio.wait_for(task, left)
         except TimeoutError:
-            return {**info, "problem": f"the vision model took over {self._vision_timeout:g} s"}
+            return {**info, "problem": f"the vision model took over {limit:g} s"}
         except Exception as e:  # an API error must never break the voice loop
             logger.warning(f"👁️ vision failed: {e}")
             return {**info, "problem": "the vision model failed"}

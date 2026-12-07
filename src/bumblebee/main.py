@@ -239,6 +239,7 @@ def build_task(cfg: dict) -> PipelineWorker:
                 filler=c.get("vision_filler", "") if vision else "",
                 filler_after_secs=c.get("vision_filler_after_secs", 1.0),
                 keep_secs=c.get("vision_keep_secs", 180.0),
+                kept_timeout_secs=c.get("vision_kept_timeout_secs", 3.0),
             )
         ]
 

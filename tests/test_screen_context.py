@@ -327,3 +327,40 @@ def test_filler_only_reply_is_dropped():
     filler = "एक सेकंड, देखता हूँ।"
     msgs = [{"role": "user", "content": "ये?"}, {"role": "assistant", "content": filler}]
     assert strip_filler(msgs, filler) == msgs[:1]
+
+
+def test_narrow_look_doesnt_erase_the_graph(tmp_path):
+    # C-024: a look about the scale label replaced the bars, then "कौन से years?" got a guess
+    answers = iter(["bar graph: 2016 80% … 2021 40%", "a label: Scale 1 cm = 10% Sales"])
+
+    class Eye(FakeVision):
+        async def describe(self, jpeg, question):
+            return next(answers)
+
+    ctx = ScreenContext(FakePrefetch(CLAUDE, GRAPH), tmp_path / "c.jsonl", "t", vision=Eye(0.0))
+    _turn(ctx, [{"role": "user", "content": "ये chart क्या दिखा रहा है?"}])
+    _turn(ctx, [{"role": "user", "content": "ये scale वाला chart label?"}])
+    later = _turn(ctx, [{"role": "user", "content": "कौन से years हैं?"}])
+    assert "2021 40%" in later and "Scale 1 cm" in later
+    assert later.index("2021 40%") < later.index("Scale 1 cm")  # oldest first
+
+
+def test_kept_looks_are_capped():
+    from bumblebee.context.injector import KEPT_CHARS, Seen
+
+    seen = Seen({(2, "g")}, "Preview")
+    for i in range(10):
+        seen.add(float(i), f"{i}" * 400)
+    assert sum(len(x) for _, x in seen.looks) <= KEPT_CHARS
+    assert seen.looks[-1][1].startswith("9")  # the newest always stays
+
+
+def test_slow_eye_gets_less_time_when_looks_are_kept(tmp_path):
+    # C-024: Gemini > 6 s → a 6.6 s turn, though a kept description could already answer
+    ctx = _ctx(tmp_path, CLAUDE, GRAPH)
+    ctx._kept_timeout = 0.05
+    _turn(ctx, [{"role": "user", "content": "ये chart क्या दिखा रहा है?"}])
+    ctx._vision = FakeVision(0.5)
+    t0 = time.perf_counter()
+    block = _turn(ctx, [{"role": "user", "content": "ये chart का title?"}])
+    assert time.perf_counter() - t0 < 0.4 and "2020 48%" in block
