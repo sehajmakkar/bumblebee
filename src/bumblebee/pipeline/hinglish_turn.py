@@ -112,6 +112,7 @@ class HinglishTurnStopStrategy(TurnAnalyzerUserTurnStopStrategy):
         filler_hold_secs: float = 1.0,
         answer_hold_secs: float = 0.0,
         bot_asked: Callable[[], bool] | None = None,
+        answer_now: Callable[[str], bool] | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -121,11 +122,16 @@ class HinglishTurnStopStrategy(TurnAnalyzerUserTurnStopStrategy):
         self._hold_secs = filler_hold_secs
         self._answer_hold_secs = answer_hold_secs
         self._bot_asked = bot_asked or (lambda: False)
+        # The answer the app is waiting for ("हाँ डाल दो" to a readback): no hold, no grace.
+        # Dec 8 15:47: a yes waited 437–513 ms for nothing.
+        self._answer_now = answer_now or (lambda text: False)
         self._hold: asyncio.Task | None = None
         self._held = False  # one hold per stretch of silence
 
     def _hold_for(self) -> tuple[float, str]:
         """How much longer to wait before ending this turn, and why (0 = end now)."""
+        if self._answer_now(self._text):
+            return 0.0, ""
         if self._hold_secs > 0 and trails_off(self._text):
             return self._hold_secs, "trailing filler"
         if (
@@ -171,6 +177,8 @@ class HinglishTurnStopStrategy(TurnAnalyzerUserTurnStopStrategy):
     async def _end_after_grace(self, text: str):
         # "?" = clearly finished; "।"/"." = Sarvam's default ending, so give the thought time
         secs = self._grace_secs if text.rstrip().endswith("?") else self._statement_grace_secs
+        if self._answer_now(text):
+            secs = 0.0
         try:
             await asyncio.sleep(secs)
         except asyncio.CancelledError:

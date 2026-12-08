@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from loguru import logger
-from pipecat.frames.frames import Frame, LLMContextFrame
+from pipecat.frames.frames import Frame, LLMContextFrame, TTSSpeakFrame
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.utils.types import NOT_GIVEN
 
@@ -47,6 +47,9 @@ NO_WORDS = {
     "cancel", "लेकिन", "पर", "but", "रहने", "rehne", "छोड़ो", "chhodo", "क्या", "kya", "कौन", "किसको",
 }  # fmt: skip
 MAX_YES_WORDS = 6
+# Devanagari letters but not the danda (। U+0964, ॥ U+0965): Sarvam ends sentences with
+# "।", and "हाँ।" counted as one word that isn't "हाँ" (a plain yes read as no).
+_WORD = re.compile(r"[\wऀ-ॣ०-ॿ]+")
 
 # Command words: only turns with one get the tool schemas (≈ 550 prompt tokens each request,
 # +37 %; Groq's free tier counts every token). Stems, so "खोलो/खोल दो/khol do" all match.
@@ -56,6 +59,12 @@ ACTION_STEMS = (
     "चालू", "chalu", "start", "merge", "मर्ज", "zip", "move", "मूव", "reminder", "रिमाइंडर",
     "याद दिला", "yaad dila", "बंद", "band kar", "close", "quit",
 )  # fmt: skip
+
+
+def is_clear_answer(text: str) -> bool:
+    """A yes, or a short no ("नहीं", "मत करो"): either one ends the turn at once."""
+    words = _WORD.findall(text.strip().lower())
+    return is_yes(text) or (0 < len(words) <= 3 and any(w in NO_WORDS for w in words))
 
 
 def wants_action(text: str) -> bool:
@@ -68,7 +77,7 @@ def is_yes(text: str) -> bool:
     t = text.strip().lower()
     if not t or "?" in t:
         return False
-    words = re.findall(r"[\wऀ-ॿ]+", t)
+    words = _WORD.findall(t)
     if not words or len(words) > MAX_YES_WORDS or any(w in NO_WORDS for w in words):
         return False
     return any(w in YES_WORDS for w in words) or any(p in t for p in YES_PHRASES)
@@ -84,7 +93,9 @@ class Tool:
     required: list[str] = field(default_factory=list)
     readback: Callable[[dict], str] | None = None  # consequential: what to ask, in Hinglish
     files_arg: str = ""  # name of an argument that must hold only pointed/selected files
-    said_done: Callable[[dict], str] | None = None  # spoken line after a confirmed run
+    # The line to say when it worked, from (args, result). With one, the reply is spoken at
+    # once instead of by a second LLM call (≈ 0.4–1.0 s saved per action, Dec 8 15:47)
+    said_done: Callable[[dict, str], str] | None = None
 
     def __post_init__(self):
         assert self.risk in RISKS, self.risk
@@ -128,6 +139,7 @@ class Executor:
         self._max_steps = max_steps
         self.allowed_files: list[str] = []  # set each turn by the screen injector
         self.pending: Pending | None = None
+        self.say_now = ""  # set by decide(): a line to speak instead of running the LLM
         self._steps = 0  # tool calls since the user last spoke
 
     def new_turn(self):
@@ -183,6 +195,7 @@ class Executor:
             self._log("proposed", name, args, ask=ask)
             return {
                 "status": "needs_confirmation",
+                "say": ask,  # spoken by the handler directly, no second LLM call
                 "say_exactly": ask,
                 "note": "Nothing was done. Ask this and stop; the app runs it only on a yes.",
             }
@@ -192,6 +205,7 @@ class Executor:
         """The user's turn after a readback: run the parked action on a clear yes. Returns a
         note for the model ("" if nothing was parked)."""
         p, self.pending = self.pending, None
+        self.say_now = ""
         if p is None:
             return ""
         # Each note ends with the exact line to say: the 15:33 run spoke the raw note
@@ -214,7 +228,9 @@ class Executor:
                 "Test mode (dry run): confirmed and logged, but nothing was really done.",
                 "Test mode चालू है, इसलिए confirm हो गया पर असल में कुछ नहीं हुआ।",
             )  # fmt: skip
-        return _say("Done.", p.tool.said_done(p.args) if p.tool.said_done else "हो गया।")
+        result = str(r.get("result", ""))
+        self.say_now = p.tool.said_done(p.args, result) if p.tool.said_done else "हो गया।"
+        return _say("Done.", self.say_now)
 
     async def _run(self, tool: Tool, args: dict) -> dict:
         if self.dry_run and tool.risk == "consequential":
@@ -228,9 +244,10 @@ class Executor:
             raise
         except Exception as e:
             return self._log("failed", tool.name, args, error=str(e)[:200])
-        return self._log(
-            "done", tool.name, args, result=result, ms=(time.perf_counter() - t0) * 1000
-        )
+        r = self._log("done", tool.name, args, result=result, ms=(time.perf_counter() - t0) * 1000)
+        if tool.said_done and tool.risk != "consequential":  # consequential: said via decide()
+            r["say"] = tool.said_done(args, str(result))
+        return r
 
     def _log(self, event: str, name: str, args: dict, **extra) -> dict:
         row = {"run": self._run_id, "ts": time.time(), "event": event, "tool": name, "args": args}
@@ -271,9 +288,20 @@ class Executor:
     def register(self, llm):
         """One Pipecat handler per tool; interruption cancels it (the kill switch)."""
 
+        from pipecat.frames.frames import FunctionCallResultProperties, TTSSpeakFrame
+
         async def handler(params):
             result = await self.call(params.function_name, dict(params.arguments or {}))
-            await params.result_callback(result)
+            say = result.pop("say", "")
+            if not say:  # refused / failed: the model explains it
+                await params.result_callback(result)
+                return
+            # A fixed outcome needs no second LLM call: speak the line now (it lands in the
+            # context as the assistant's reply) and tell Pipecat not to run the LLM again.
+            await params.llm.push_frame(TTSSpeakFrame(say))
+            await params.result_callback(
+                result, properties=FunctionCallResultProperties(run_llm=False)
+            )
 
         for name in self.tools:
             llm.register_function(name, handler, cancel_on_interruption=True)
@@ -292,7 +320,10 @@ class ConfirmGate(FrameProcessor):
         await super().process_frame(frame, direction)
         if isinstance(frame, LLMContextFrame) and direction == FrameDirection.DOWNSTREAM:
             self._ex.new_turn()
-            await self._decide(frame)
+            say = await self._decide(frame)
+            if say:  # speak the outcome instead of running the LLM (≈ 0.5 s saved)
+                await self.push_frame(TTSSpeakFrame(say), direction)
+                return
         await self.push_frame(frame, direction)
 
     async def _decide(self, frame):
@@ -308,3 +339,6 @@ class ConfirmGate(FrameProcessor):
                 last = dict(last)
                 last["content"] = f"{last['content']}\n\n<action>{note}</action>"
                 frame.context.set_messages([*msgs[:-1], last])
+            if self._ex.say_now:  # a clear yes and it worked: nothing for the LLM to add
+                return self._ex.say_now
+        return ""

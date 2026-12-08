@@ -182,7 +182,7 @@ async def finder_selection() -> list[str]:
     return [line.rstrip("/") for line in out.splitlines() if line.strip()]
 
 
-def _trash_done(args: dict) -> str:
+def _trash_done(args: dict, result: str = "") -> str:
     names = [Path(str(p)).name for p in args.get("paths") or []]
     what = f"'{names[0]}'" if len(names) == 1 else f"{len(names)} files"
     return f"{what} Trash में डाल दी। Trash से वापस निकाल सकते हो।"
@@ -204,24 +204,27 @@ def default_tools() -> list[Tool]:
             f"Open or switch to a Mac app. {only_asked}",
             {"name": {"type": "string", "description": "app name as said, e.g. 'VS Code'"}},
             open_app, required=["name"],
+            said_done=lambda a, r: f"{r.removeprefix('opened ')} खोल दिया।",
         ),
         Tool(
             "quit_app", "reversible",
             f"Quit (close) a Mac app. {only_asked}",
             {"name": {"type": "string"}},
             quit_app, required=["name"],
+            said_done=lambda a, r: f"{r.removeprefix('quit ')} बंद कर दिया।",
         ),
         Tool(
             "open_url", "reversible",
             f"Open a website by its name or address in Chrome, e.g. 'github खोलो'. {only_asked}",
             {"url": {"type": "string", "description": "e.g. 'github.com'"}},
-            open_url, required=["url"],
+            open_url, required=["url"], said_done=lambda a, r: "Chrome में खोल दिया।",
         ),
         Tool(
             "web_search", "reversible",
             f"Search Google in Chrome for a topic or question. {only_asked}",
             {"query": {"type": "string"}},
             web_search, required=["query"],
+            said_done=lambda a, r: f"'{a.get('query', '')}' Google पे search कर दिया।",
         ),
         Tool(
             "trash_files", "consequential",

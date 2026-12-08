@@ -29,7 +29,7 @@ from pipecat.transports.local.audio import LocalAudioTransport, LocalAudioTransp
 from pipecat.turns.user_start.vad_user_turn_start_strategy import VADUserTurnStartStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
-from bumblebee.agent.executor import ConfirmGate, Executor
+from bumblebee.agent.executor import ConfirmGate, Executor, is_clear_answer
 from bumblebee.agent.tools import default_tools, finder_selection
 from bumblebee.config import ROOT, load_config
 from bumblebee.context.injector import ContextPrefetcher, ScreenContext
@@ -178,6 +178,9 @@ def build_task(cfg: dict) -> PipelineWorker:
         filler_hold_secs=t.get("filler_hold_secs", 0.0),
         answer_hold_secs=t.get("answer_hold_secs", 0.0),
         bot_asked=bot_asked,
+        answer_now=(lambda text: executor.pending is not None and is_clear_answer(text))
+        if executor
+        else None,
     )
     aggregators = LLMContextAggregatorPair(
         context,

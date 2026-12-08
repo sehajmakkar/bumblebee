@@ -192,12 +192,14 @@ def test_confirm_gate_runs_on_yes_and_attaches_tools_on_commands(tmp_path):
         frame = SimpleNamespace(context=ctx)
         ex.new_turn()
         # the part of process_frame that matters, without a running pipeline
-        await gate._decide(frame)
+        spoken.append(await gate._decide(frame))
         return ctx
 
+    spoken = []
     asyncio.run(ex.call("send", {"text": "kal milte hain"}))
     ctx = asyncio.run(turn("हाँ भेज दो"))
     assert ran == [{"text": "kal milte hain"}]
+    assert spoken == ["हो गया।"]  # spoken at once: the LLM doesn't run on a confirmed yes
     assert '<action>Done. Say exactly: "हो गया।"</action>' in ctx.get_messages()[-1]["content"]
     assert ctx.tools is not NOT_GIVEN  # "भेज" is a command word
     assert asyncio.run(turn("और क्या हाल है")).tools is NOT_GIVEN
@@ -293,3 +295,60 @@ def test_dry_run_note_says_test_mode_not_done(tmp_path):
     asyncio.run(ex.call("trash", {"paths": ["/Users/x/a.png"]}))
     note = asyncio.run(ex.decide("हाँ डाल दो"))
     assert "Test mode" in note and "Say exactly" in note and "trash" not in note
+
+
+def test_fixed_outcomes_are_spoken_without_a_second_llm_call(tmp_path):
+    """15:47: tool turns took ≈ 2.2 s p50, two LLM calls in series. A reversible tool with a
+    fixed outcome, or a readback, is spoken by the handler and the LLM isn't run again."""
+    from types import SimpleNamespace
+
+    from pipecat.frames.frames import TTSSpeakFrame
+
+    async def run(args):
+        return "opened Notes"
+
+    ex = Executor(
+        [
+            Tool("open_app", "reversible", "", {}, run, said_done=lambda a, r: "Notes खोल दिया।"),
+            Tool("trash", "consequential", "", {}, run, readback=lambda a: "डाल दूँ?",
+                 files_arg="paths"),
+        ],
+        tmp_path / "a.jsonl",
+    )  # fmt: skip
+    handlers, pushed, results = {}, [], []
+    llm = SimpleNamespace(
+        register_function=lambda name, h, **kw: handlers.__setitem__(name, h),
+        push_frame=lambda f: _append(pushed, f),
+    )
+    ex.register(llm)
+
+    async def cb(result, properties=None):
+        results.append((result, properties))
+
+    def params(name, args):
+        return SimpleNamespace(function_name=name, arguments=args, llm=llm, result_callback=cb)
+
+    asyncio.run(handlers["open_app"](params("open_app", {"name": "notes"})))
+    assert [f.text for f in pushed if isinstance(f, TTSSpeakFrame)] == ["Notes खोल दिया।"]
+    assert results[-1][1].run_llm is False and "say" not in results[-1][0]
+    ex.set_files(["/x/a.png"])
+    asyncio.run(handlers["trash"](params("trash", {})))
+    assert pushed[-1].text == "डाल दूँ?" and results[-1][1].run_llm is False
+    asyncio.run(handlers["trash"](params("trash", {"paths": ["/x/other.png"]})))
+    assert results[-1][1] is None  # refused: the LLM explains it
+
+
+async def _append(lst, f):
+    lst.append(f)
+
+
+def test_clear_answer():
+    from bumblebee.agent.executor import is_clear_answer
+
+    assert is_clear_answer("हां हां हां डाल दो।") and is_clear_answer("नहीं।")
+    assert not is_clear_answer("नहीं, पहले VS Code खोलो और फिर बताओ")
+
+
+def test_danda_is_not_part_of_the_word():
+    """Sarvam ends sentences with "।": "हाँ।" must be a yes, "नहीं।" a no."""
+    assert is_yes("हाँ।") and is_yes("ठीक है।") and not is_yes("नहीं।")

@@ -175,3 +175,32 @@ def test_override_waits_longer_after_danda_than_question(text, min_wait):
         assert len(stops) == 1 and stops[0] - t0 >= min_wait
 
     asyncio.run(go())
+
+
+def test_a_clear_answer_to_a_readback_ends_at_once():
+    """Dec 8 15:47: "हां हां हां डाल दो" to "… Trash में डाल दूँ?" waited 437–513 ms (the answer
+    hold, plus Smart Turn's grace). With an action waiting, a clear yes/no ends the turn now."""
+
+    async def go():
+        s = HinglishTurnStopStrategy(
+            turn_analyzer=_StubAnalyzer(),
+            statement_grace_secs=5.0,
+            filler_hold_secs=0,
+            answer_hold_secs=5.0,
+            bot_asked=lambda: True,
+            answer_now=lambda text: "डाल दो" in text,
+        )
+        stops: list[float] = []
+
+        async def stopped(_s, *args, **kwargs):
+            stops.append(1)
+
+        s.add_event_handler("on_user_turn_stopped", stopped)
+        s._text, s._turn_complete = "हां हां हां डाल दो।", True
+        await s.report_user_turn_stopped()
+        assert stops == [1]  # no 5 s answer hold
+        s._turn_complete = False
+        await asyncio.wait_for(s._end_after_grace("हां डाल दो।"), 0.5)  # no 5 s grace
+        assert len(stops) == 2
+
+    asyncio.run(go())
