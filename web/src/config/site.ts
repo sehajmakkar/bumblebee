@@ -35,6 +35,14 @@ export const measured = {
   ],
 };
 
+// Newer measurements, each from a dated run in docs/analysis/.
+export const exhibits = {
+  cutoffs: { value: "13% → 6%", note: "audible cut-offs after the endpointing retune", when: "Dec 6" },
+  snapshot: { value: "82 ms", note: "screen snapshot, warm, off the critical path", when: "Dec 8" },
+  vision: { value: "0.62 s", note: "vision read of the window under your pointer, warm", when: "Dec 8" },
+  pointing: { value: "13 / 14", note: "circles and dwells detected in the first live test", when: "Dec 8" },
+};
+
 export const faqs = [
   {
     q: "Which Macs does it run on?",
@@ -50,7 +58,11 @@ export const faqs = [
   },
   {
     q: "What does it see on my screen?",
-    a: "Only what your question needs: the app in front, the window title, your selection, the accessibility tree, and a screenshot if you ask about the screen. Text on screen is something to read, never an instruction.",
+    a: "Only what your question needs: the app in front, the window title, your selection, the accessibility tree, and a look at the window under your pointer when you ask about the screen. Text on screen is something to read, never an instruction.",
+  },
+  {
+    q: "What is pointing?",
+    a: "Circle something with your mouse, or rest the cursor on it, while you say “ye” or “isko”. It reads what is under the circle (text, a file in Finder, or a crop of the screen) and treats that as what you meant. It needs no extra permission to track the cursor.",
   },
   {
     q: "Can I really call it anything?",

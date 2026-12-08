@@ -12,6 +12,15 @@
 
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+
+  /* Marble: the gallery wall, the stone and its veins. */
+  --color-wall: #161617;
+  --color-wall-2: #1d1d1e;
+  --color-stone: #ece8e1;
+  --color-stone-2: #cfc9bf;
+  --color-vein: #8d877e;
+  --color-ink: #1a1917;
 
   --animate-blink: blink 1s steps(1) infinite;
   --animate-ping-once: ping-once 0.6s cubic-bezier(0, 0, 0.2, 1) forwards;
@@ -33,6 +42,11 @@
 @keyframes tile-ping {
   0% { opacity: 0.9; transform: scale(1); }
   100% { opacity: 0; transform: scale(1.45); }
+}
+
+@keyframes scan {
+  from { top: -40%; }
+  to { top: 110%; }
 }
 
 @keyframes blink {
