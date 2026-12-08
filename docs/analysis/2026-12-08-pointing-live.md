@@ -76,3 +76,32 @@ How it got past testing: the frame-text path was validated live in the Claude ap
 213 tests pass, 1 xfailed. Not yet verified live: the voice-loop re-test below.
 
 Re-test the same flow: circle a function in the Claude file pane and ask "इस function का मतलब?". Expect `pointed (circle, N ms)` in the log and `chars > 0`, `used: true` in `gestures.jsonl`.
+
+## Live run 14:35: re-test, and "it answers the function above"
+
+**Latency** (9 turns): p50 **856** / p95 1363 ms; endpointing 200, STT 149 / 235, turn detection 7 / 508, LLM 257 / 503, TTS 89 / 97. The two slow turns were Smart Turn INCOMPLETE fallbacks (+0.5 s grace), not filler holds.
+
+**What improved:**
+- Pointing now delivers: **7/7 circles** returned text (`used: true`, hit-test 2.6–14.4 ms).
+- Groq 429 on **1 of 7** screen turns (was 6/13), since the pointed block is shorter.
+- **0 romanised replies** (was 9/18). One Cerebras reply used odd forms ("ढूँढत आ", "करत आ").
+- No slurs.
+
+**What the user saw:** circling a function got an answer about **the function above it**. The evidence confirms it:
+
+| Check | Finding |
+|---|---|
+| Target size | **7/7 targets were exactly 600 chars**, the `MAX_TARGET_CHARS` cap. Lines are sorted top-down and cut from the end, so the cap keeps the lines *above* and drops the bottom of the circle |
+| Lines vs box | Last circle was 178 pt tall (≈ 9 code lines), but its target held ≥ 17 lines before the cut. Collecting by frame overlap gathers about 2× the circled area |
+| Example | Turn 2: end of `_lines`, all of `_file`, then `_frame` cut mid-line. Bot: "`_file`". User: "ये function जिसपे मैं hover कर रहा हूँ" (the circled one was lower) |
+| Order | One target began with a `def _param` line followed by the *end* of `_lines`: some elements report frames that don't match where they're drawn |
+| Frames vs pixels (probe) | Drew every AX text frame over a capture of the Claude window: the main UI (sidebar, chat, todo list) matches the pixels exactly; the **embedded browser preview** (a scaled page) reports frames ≈ 1.5× larger and ≈ 250 pt lower than the text on screen. I couldn't re-check the code pane; it wasn't on screen |
+
+So there are two causes: the cap trims from the wrong end, and AX frames aren't pixel truth in every pane. Logged as **C-026**.
+
+**Pixel truth is cheap:** Apple's on-device text recognition (Vision `VNRecognizeTextRequest`) on circle-sized crops of the Claude window took **7–14 ms (fast) / 53–77 ms (accurate)** warm, 105–205 ms cold. That's well inside the 150 ms pointing cap.
+
+**Fix plan (proposed):**
+1. A circle reads its own crop with local OCR, which gives the text actually inside the circle in any app (scaled panes, PDFs, images, canvas). AX stays for native text views, where the line API is exact.
+2. If a target is over the cap, trim around the box centre instead of keeping the top.
+3. Log the collected span against the box (`span_y`, `n_lines`) in `gestures.jsonl` so drift is measurable.
