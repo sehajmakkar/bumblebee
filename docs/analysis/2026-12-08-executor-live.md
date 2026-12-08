@@ -117,3 +117,40 @@ Groq 429 ×3 → Cerebras, with broken Hindi from Cerebras twice ("बजह म
 | Persona: say nothing before a tool call; say the `<action>` line exactly | — |
 
 258 tests pass. Not yet verified live. Open: skip the hold and grace for a clear yes to a pending readback; Groq token pressure on tool turns.
+
+## Run 15:47: first real delete (dry run off, D-034)
+
+**Latency** (12 turns):
+
+| Stage | p50 ms | p95 ms | max ms |
+|---|---|---|---|
+| endpointing wait | 200 | 200 | 200 |
+| transcription | 192 | 581 | 783 |
+| turn detection | 6 | 471 | 513 |
+| LLM inference | 473 | 1776 | 2533 |
+| sentence aggregation | 16 | 43 | 51 |
+| speech synthesis | 85 | 101 | 102 |
+| **TOTAL** | **1640** | **3065** | 3846 |
+
+Split by turn type, which the report doesn't do yet:
+
+| Turns | n | V2V p50 | range |
+|---|---|---|---|
+| Talk only | 6 | **≈ 934 ms** | 774–1549 |
+| With a tool call | 6 | **≈ 2198 ms** | 1731–3846 |
+
+The run p50 of 1640 ms is just the average of the two kinds of turn. A tool turn costs **two LLM calls in series** (decide on the tool → result → write the reply); the tool itself takes 61–136 ms. Barge-in 0.2 ms VAD → silence (250 ms from speech onset). 1 likely cut-off.
+
+**Actions (`actions.jsonl`):**
+
+| Action | Result |
+|---|---|
+| Trash the selected file | ✅ readback "'…' को Trash में डाल दूँ?" → "हां हां हां डाल दो" → `confirmed` → `done` in **204 ms**, file in the Trash. The user checked it |
+| Google search ×5 | ✅ all ran (61–68 ms each), but 4 were re-asks: a person's name plus a project name, spelt differently each time by the model (STT gives names in Devanagari, the model romanises them by guessing) |
+
+**Verified live:** C-029 (the model passes no path; the Finder selection is used), C-032 (no raw note read aloud), D-034 (a real delete).
+
+**Open:**
+1. **Tool turns at ≈ 2.2 s p50**: the biggest gap to the < 1 s target. For tools whose result is fixed (open app, search, trash done), the spoken line can come from a template, which skips the second LLM call.
+2. **A yes to a readback waits 437–513 ms** in turn detection (the "answering the bot's question" hold, plus Smart Turn grace). With an action pending and a clear `is_yes`, end the turn at once.
+3. **Names in search queries**: the model can't spell a name it only heard. Ask back ("कैसे spell करूँ?") or search the Devanagari as said.
