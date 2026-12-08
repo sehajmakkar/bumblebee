@@ -50,6 +50,7 @@ SLOW_MS = 300  # snapshots slower than this are logged with their per-stage timi
 POINT_SECS = 0.15  # max critical-path wait for the pointing hit-test (D-028 target: ≤ 50 ms p50)
 CROP_MARGIN = 40  # points around a circled box sent to vision
 KEPT_CHARS = 1200  # kept vision descriptions per window (~300 tokens); oldest dropped first
+NEAR_CHARS_POINTED = 600  # nearby text when a target is pointed: context only, fewer Groq 429s
 
 
 class ContextPrefetcher:
@@ -205,7 +206,11 @@ def screen_block(
     if snap.selection:
         parts.append(f"selected text:\n{snap.selection}")
     if snap.text:
-        parts.append(f"text near the cursor (newest last):\n{snap.text}")
+        near = snap.text
+        if pointed and len(near) > NEAR_CHARS_POINTED:  # keep the newest whole lines
+            near = near[-NEAR_CHARS_POINTED:]
+            near = near[near.find("\n") + 1 :] if "\n" in near else near
+        parts.append(f"text near the cursor (newest last):\n{near}")
     if earlier:
         parts.append(earlier)
     if seen:
@@ -312,7 +317,7 @@ class ScreenContext(FrameProcessor):
         if self._tracker is not None:
             samples = self._tracker.since(self._prefetcher.started - LOOK_BACK_SECS)
             gesture = read_gesture(samples)
-        kind = route(said, snap, pointing=bool(gesture and gesture.deliberate))
+        kind = route(said, snap, pointing=gesture.kind if gesture else "")
         pointed = None
         if gesture is not None and gesture.kind != "none" and kind != "none":
             pointed = await self._point(gesture)

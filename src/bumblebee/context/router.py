@@ -122,9 +122,12 @@ def wants_vision(text: str) -> bool:
     return bool(w & _VISUAL) or any(a in low for a in _APPEARANCE)
 
 
-def route(text: str, snap: Snapshot | None, pointing: bool = False) -> str:
-    """none | text | vision. pointing: a deliberate gesture this turn."""
-    if not about_screen(text) and not (pointing and deictic(text)):
+def route(text: str, snap: Snapshot | None, pointing: str = "") -> str:
+    """none | text | vision. pointing: the gesture this turn ("circle", "dwell", ...).
+    A circle is deliberate enough on its own ("नहीं, @ sign का मतलब" while circling);
+    a dwell also needs "ये / इसको", since the mouse often just rests on things."""
+    asked = about_screen(text) or pointing == "circle" or (pointing == "dwell" and deictic(text))
+    if not asked:
         return "none"
     if wants_vision(text):
         return "vision"

@@ -386,16 +386,17 @@ def point_at(g: Gesture) -> Pointed:
             if path not in out.files:
                 out.files.append(path)
             continue
+        # Native text views: the line API. Chromium/Electron answer it with index 0 and no
+        # text instead of an error (C-025), so only a non-empty result counts.
         if g.kind == "circle":  # lines from the box's top edge to its bottom edge
             top, bottom = _index_at(el, x + w / 2, y + 2), _index_at(el, x + w / 2, y + h - 2)
-            if top is not None and bottom is not None:
-                texts.append(_lines(el, top, bottom))
-                continue
+            found = _lines(el, top, bottom) if top is not None and bottom is not None else ""
         else:
             i = _index_at(el, sx, sy)
-            if i is not None:
-                texts.append(_lines(el, i, i))
-                continue
+            found = _lines(el, i, i) if i is not None else ""
+        if found.strip():
+            texts.append(found)
+            continue
         if g.kind == "circle":
             box = g.box
         else:

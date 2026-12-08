@@ -86,7 +86,11 @@ def test_tracker_buffers_samples():
 def test_gesture_makes_this_a_screen_question():
     snap = Snapshot(app="Terminal", ax_ok=True, text="x" * 200)
     assert route("इसको explain करो", snap) == "none"
-    assert route("इसको explain करो", snap, pointing=True) == "text"
+    assert route("इसको explain करो", snap, pointing="dwell") == "text"
+    assert route("इसको explain करो", snap, pointing="rest") == "none"  # resting isn't asking
+    assert route("और भाई क्या हाल है?", snap, pointing="dwell") == "none"
+    # A circle is a question on its own, even with no "ये" (05:18: "नहीं, @ sign का मतलब")
+    assert route("नहीं strong sign मतलब।", snap, pointing="circle") == "text"
 
 
 def test_pointed_leads_the_block():
@@ -134,3 +138,37 @@ def test_circle_turn_uses_the_pointed_text(tmp_path, monkeypatch):
     asyncio.run(ctx._add_screen(frame))
     assert "TypeError: x is undefined" in frame.context.msgs[-1]["content"]
     assert (tmp_path / "gestures.jsonl").read_text().count('"kind": "circle"') == 1
+
+
+def test_electron_line_api_stub_falls_back_to_frame_text(monkeypatch):
+    """C-025: Chromium answers AXRangeForPosition with index 0 and no lines; the real
+    point_at must then collect text by frame instead of returning nothing."""
+    import bumblebee.context.pointing as P
+
+    monkeypatch.setattr(P, "_system", lambda: object())
+    monkeypatch.setattr(P, "window_at", lambda x, y: {"kCGWindowOwnerName": "Claude"})
+    monkeypatch.setattr(P, "_element_at", lambda s, x, y: "el")
+    monkeypatch.setattr(P, "_str", lambda el, name: "AXStaticText")
+    monkeypatch.setattr(P, "_file", lambda el: "")
+    monkeypatch.setattr(P, "_index_at", lambda el, x, y: 0)  # the stub: "index 0"
+    monkeypatch.setattr(P, "_lines", lambda el, a, b: "")  # ...and no text
+    monkeypatch.setattr(P, "_text_near", lambda el, box: "def find_loop(pts):")
+    for g in (Gesture("circle", box=(100, 100, 200, 80)), Gesture("dwell", [(150, 120)])):
+        assert P.point_at(g).text == "def find_loop(pts):"
+
+    monkeypatch.setattr(P, "_lines", lambda el, a, b: "npm ERR! missing")  # native view
+    assert P.point_at(Gesture("circle", box=(100, 100, 200, 80))).text == "npm ERR! missing"
+
+
+def test_pointed_target_shortens_the_nearby_text():
+    """05:18: 1.5k chars of nearby text on every screen turn → Groq 429 on 6/13. With a
+    pointed target the rest is only context: ≤ 600 chars, whole lines."""
+    snap = Snapshot(
+        app="Claude", ax_ok=True, text="\n".join(f"line {i:04d} " * 4 for i in range(60))
+    )
+    full = screen_block(snap, "text")
+    hit = Pointed(Gesture("circle", box=(0, 0, 9, 9)), app="Claude", text="def find_loop(pts):")
+    short = screen_block(snap, "text", pointed=hit.line())
+    near = short.split("text near the cursor (newest last):\n")[1].split("\n</screen>")[0]
+    assert len(near) <= 600 and near.startswith("line ") and "line 0059" in near
+    assert len(short) < len(full) - 1000
