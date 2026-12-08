@@ -198,7 +198,7 @@ def test_confirm_gate_runs_on_yes_and_attaches_tools_on_commands(tmp_path):
     asyncio.run(ex.call("send", {"text": "kal milte hain"}))
     ctx = asyncio.run(turn("हाँ भेज दो"))
     assert ran == [{"text": "kal milte hain"}]
-    assert "<action>Done: ok</action>" in ctx.get_messages()[-1]["content"]
+    assert '<action>Done. Say exactly: "हो गया।"</action>' in ctx.get_messages()[-1]["content"]
     assert ctx.tools is not NOT_GIVEN  # "भेज" is a command word
     assert asyncio.run(turn("और क्या हाल है")).tools is NOT_GIVEN
 
@@ -257,3 +257,39 @@ def test_file_reference_urls_resolve_to_real_paths(tmp_path, monkeypatch):
     assert "/.file/id=" in str(ref.absoluteString())
     monkeypatch.setattr(pointing, "_attr", lambda el, name: ref if name == "AXURL" else None)
     assert pointing._file(object()) == str(f.resolve())
+
+
+def test_screenshot_names_match_despite_narrow_space_and_no_extension(tmp_path):
+    """15:33: macOS names screenshots "… 3.24.14\u202fPM.png"; the model typed a plain space,
+    then left off ".png". Both were refused."""
+    ex = _ex(tmp_path, [])
+    shot = "/Users/x/Desktop/Screenshot 2026-12-08 at 3.24.14\u202fPM.png"
+    ex.set_files([shot])
+    for said in ["/Users/x/Desktop/Screenshot 2026-12-08 at 3.24.14 PM.png",
+                 "Screenshot 2026-12-08 at 3.24.14 PM"]:  # fmt: skip
+        assert asyncio.run(ex.call("trash", {"paths": [said]}))["status"] == "needs_confirmation"
+        assert ex.pending.args["paths"] == [shot]
+
+
+def test_no_paths_takes_the_finder_selection_first(tmp_path):
+    async def selected():
+        return ["/Users/x/b.png"]
+
+    ex = _ex(tmp_path, [], selected=selected)
+    ex.set_files(["/Users/x/a.png"])  # hovered, but b is what was selected
+    assert asyncio.run(ex.call("trash", {}))["status"] == "needs_confirmation"
+    assert ex.pending.args["paths"] == ["/Users/x/b.png"]
+    ex2 = _ex(tmp_path, [])
+    ex2.set_files([])
+    r = asyncio.run(ex2.call("trash", {}))
+    assert r["status"] == "refused" and "select" in r["error"]
+
+
+def test_dry_run_note_says_test_mode_not_done(tmp_path):
+    """15:33: the raw note "Done: (dry run) would trash_files" was read aloud, and the model
+    later called the dry run "no permission"."""
+    ex = _ex(tmp_path, [], dry_run=True)
+    ex.set_files(["/Users/x/a.png"])
+    asyncio.run(ex.call("trash", {"paths": ["/Users/x/a.png"]}))
+    note = asyncio.run(ex.decide("हाँ डाल दो"))
+    assert "Test mode" in note and "Say exactly" in note and "trash" not in note

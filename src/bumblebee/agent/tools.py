@@ -182,6 +182,12 @@ async def finder_selection() -> list[str]:
     return [line.rstrip("/") for line in out.splitlines() if line.strip()]
 
 
+def _trash_done(args: dict) -> str:
+    names = [Path(str(p)).name for p in args.get("paths") or []]
+    what = f"'{names[0]}'" if len(names) == 1 else f"{len(names)} files"
+    return f"{what} Trash में डाल दी। Trash से वापस निकाल सकते हो।"
+
+
 def _trash_readback(args: dict) -> str:
     names = [Path(str(p)).name for p in args.get("paths") or []]
     if len(names) == 1:
@@ -219,9 +225,9 @@ def default_tools() -> list[Tool]:
         ),
         Tool(
             "trash_files", "consequential",
-            "Move files the user pointed at or selected to the Trash. Paths only from the "
-            f"'file:' lines of what the user points at. {only_asked}",
+            "Move the files the user selected in Finder or points at to the Trash. Leave paths "
+            f"out: the app finds them and asks the user. {only_asked}",
             {"paths": {"type": "array", "items": {"type": "string"}}},
-            trash_files, required=["paths"], readback=_trash_readback, files_arg="paths",
+            trash_files, readback=_trash_readback, files_arg="paths", said_done=_trash_done,
         ),
     ]  # fmt: skip

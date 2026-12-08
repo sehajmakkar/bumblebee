@@ -353,8 +353,8 @@ class ScreenContext(FrameProcessor):
             pointed.source = "selection"
         elif gesture is not None and gesture.kind != "none" and kind != "none":
             pointed = await self._point(gesture)
-        if pointed and pointed.files and self._on_files is not None:
-            self._on_files(list(pointed.files))
+        if self._on_files is not None:  # every turn: last turn's files must not stay allowed
+            self._on_files(list(pointed.files) if pointed else [])
         if pointed and (pointed.text or pointed.files) and not wants_vision(said):
             kind = "text"  # the pointed text answers "ये क्या है?" without pixels
         pointed_line = pointed.line() if pointed else ""

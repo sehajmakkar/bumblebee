@@ -14,6 +14,7 @@ import asyncio
 import json
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -83,6 +84,7 @@ class Tool:
     required: list[str] = field(default_factory=list)
     readback: Callable[[dict], str] | None = None  # consequential: what to ask, in Hinglish
     files_arg: str = ""  # name of an argument that must hold only pointed/selected files
+    said_done: Callable[[dict], str] | None = None  # spoken line after a confirmed run
 
     def __post_init__(self):
         assert self.risk in RISKS, self.risk
@@ -95,6 +97,15 @@ class Pending:
     args: dict
     ask: str
     at: float
+
+
+def _name_key(name: str) -> str:
+    """NFKC folds macOS's narrow no-break space (U+202F, in screenshot names) to a space."""
+    return " ".join(unicodedata.normalize("NFKC", name).casefold().split())
+
+
+def _say(what: str, line: str) -> str:
+    return f'{what} Say exactly: "{line}"'
 
 
 class Executor:
@@ -133,12 +144,14 @@ class Executor:
 
     @staticmethod
     def _match(path: str, allowed: list[str]) -> str | None:
-        """The model copies paths badly (Dec 8: dropped "id=", added "file:"): accept the
-        exact path, or a name that matches exactly one allowed file. Never a new path."""
+        """The model copies paths badly (Dec 8: dropped "id=", added "file:", typed a plain
+        space for macOS's narrow no-break space in "3.24.14 PM", left off ".png"): accept
+        the exact path, or a name that matches exactly one allowed file. Never a new path."""
         p = str(path).strip().removeprefix("file://").removeprefix("file:").strip()
         if p in allowed:
             return p
-        named = [a for a in allowed if Path(a).name == Path(p).name]
+        key = _name_key(Path(p).name)
+        named = [a for a in allowed if key in (_name_key(Path(a).name), _name_key(Path(a).stem))]
         return named[0] if len(named) == 1 else None
 
     async def call(self, name: str, args: dict) -> dict:
@@ -150,12 +163,18 @@ class Executor:
         if self._steps > self._max_steps:
             return self._log("refused", name, args, error="step limit: ask the user what to do")
         if tool.files_arg:
-            allowed = await self._allowed()
-            paths = [self._match(p, allowed) for p in args.get(tool.files_arg) or []]
+            given = args.get(tool.files_arg) or []
+            if given:
+                allowed = await self._allowed()
+                paths = [self._match(p, allowed) for p in given]
+            else:  # no paths: what is selected in Finder, else what the user points at
+                paths = (await self._selected() if self._selected else []) or self.allowed_files
+                allowed = paths
             if not paths or None in paths:
                 return self._log(
                     "refused", name, args, allowed=allowed,
-                    error="only files the user pointed at or selected; nothing was done",
+                    error="no file selected or pointed at; nothing was done. Ask the user to "
+                    "select the files in Finder and ask again",
                 )  # fmt: skip
             args = {**args, tool.files_arg: paths}  # the real paths, frozen for the yes
         if tool.risk == "consequential":
@@ -175,21 +194,32 @@ class Executor:
         p, self.pending = self.pending, None
         if p is None:
             return ""
+        # Each note ends with the exact line to say: the 15:33 run spoke the raw note
+        # ("Done: (dry run) would trash_files") and later called the dry run "no permission".
         if time.monotonic() - p.at > self._confirm_secs:
             self._log("expired", p.tool.name, p.args)
-            return f"The earlier request ({p.ask}) timed out; nothing was done."
+            return _say(
+                "The request timed out; nothing was done.",
+                "वो request पुरानी हो गई, कुछ नहीं किया। फिर से बोलो।",
+            )
         if not is_yes(said):
             self._log("declined", p.tool.name, p.args, said=said[:80])
-            return f"Not confirmed, so nothing was done ({p.ask})."
+            return _say("Not confirmed, so nothing was done.", "ठीक है, नहीं किया।")
         self._log("confirmed", p.tool.name, p.args, said=said[:80])
         r = await self._run(p.tool, p.args)
-        if r.get("status") == "done":
-            return f"Done: {r.get('result', '')}"
-        return f"Tried, but it failed: {r.get('error', '')}"
+        if r.get("status") != "done":
+            return f"Tried, but it failed: {r.get('error', '')}. Tell the user plainly in one line."
+        if r.get("dry_run"):
+            return _say(
+                "Test mode (dry run): confirmed and logged, but nothing was really done.",
+                "Test mode चालू है, इसलिए confirm हो गया पर असल में कुछ नहीं हुआ।",
+            )  # fmt: skip
+        return _say("Done.", p.tool.said_done(p.args) if p.tool.said_done else "हो गया।")
 
     async def _run(self, tool: Tool, args: dict) -> dict:
         if self.dry_run and tool.risk == "consequential":
-            return self._log("done", tool.name, args, result=f"(dry run) would {tool.name}")
+            r = self._log("done", tool.name, args, result=f"(dry run) would {tool.name}")
+            return r | {"dry_run": True}
         t0 = time.perf_counter()
         try:
             result = await tool.run(args)
