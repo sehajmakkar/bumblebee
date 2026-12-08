@@ -73,3 +73,47 @@ First runs with tools on (D-033): open app, open URL, Google search, trash point
 | Refused/failed results carry "Nothing was done. Tell the user that plainly." | test |
 
 255 tests pass. Not yet verified live: the whole trash flow (readback → "हाँ" → dry run logged; "नहीं" → nothing).
+
+## Run 15:33: trash re-test, first full confirm loop
+
+**Latency** (run labelled 15:34):
+
+| Stage | p50 ms | p95 ms | max ms |
+|---|---|---|---|
+| endpointing wait | 200 | 200 | 200 |
+| transcription | 203 | 852 | 1154 |
+| turn detection | 210 | 908 | 958 |
+| LLM inference | 434 | 997 | 1090 |
+| sentence aggregation | 12 | 36 | 44 |
+| speech synthesis | 91 | 112 | 119 |
+| **TOTAL** | **1679** | **2784** | 3106 |
+
+8 turns, so the percentiles are noisy. The 3.1 s turn is the readback: the tool call and the second LLM call are in series (0.44 + 0.13 + 0.95 s, Groq 429 → Cerebras), plus a 1.15 s Sarvam final. Turn detection: "हाँ डाल दो" waited 816 ms (Smart Turn said INCOMPLETE → 500 ms grace, then the 300 ms "answering the bot's question" hold). A clear yes to a pending readback shouldn't wait at all: open.
+
+**The confirm loop works:** proposed → readback "'testing-graph.webp' को Trash में डाल दूँ?" → "हाँ डाल दो" → `confirmed` → `done` (dry run), all in `actions.jsonl`, and the frozen path is the one that ran. Nothing was moved, because `dry_run = true`.
+
+**What still went wrong:**
+
+| Turn | What happened | Cause |
+|---|---|---|
+| "file select करी हुई है, इसको delete कर दो" | no tool call; "file का नाम नहीं दिख रहा" | pointing read over 150 ms → no `file:` line, and the model had no name to pass. Finder's selection is only asked once a tool is called |
+| "ये screenshot select करा हुआ है" | refused | the `file:` line held macOS's **narrow no-break space** (U+202F) in "3.24.14 PM"; the model typed a plain space |
+| after "permission दे दी" | refused | the model sent the name without ".png" |
+| after the refusal | "permission मिला नहीं" | model invented a reason; there's no permission involved |
+| after the confirmed yes | TTS read "Done: (dry run) would trash_files" aloud, then the model said "dry-run में हूँ… permission मिलेगा तब" | the `<action>` note was English internals, not a line to say |
+| before the tool call | "ये screenshot delete कर रहा हूँ" | the model talked before the result, which sounds like it's done |
+
+Also found in the code: the pointed-files allowlist was only set when a turn *had* pointed files, so an earlier turn's files stayed allowed. Harmless here (the readback names the file), but wrong.
+
+Groq 429 ×3 → Cerebras, with broken Hindi from Cerebras twice ("बजह मने", "साइफ िंडरम"). One Groq call hung 5.0 s with no 429 (cancelled by the user's next words).
+
+### Applied
+| Fix | Check |
+|---|---|
+| `trash_files` takes **no paths** by default: the executor uses the Finder selection, else the pointed files, and reads the names back. The model no longer copies paths at all | test: selection beats a hovered file; nothing selected → refused with "ask them to select" |
+| Name matching folds Unicode (NFKC: U+202F → space), ignores case, accepts a name without its extension. Still needs **exactly one** match | test on this run's two strings |
+| `<action>` notes end with `Say exactly: "<Hinglish line>"`: dry run → "Test mode चालू है, इसलिए confirm हो गया पर असल में कुछ नहीं हुआ।"; trash done → "'x' Trash में डाल दी। Trash से वापस निकाल सकते हो।"; no → "ठीक है, नहीं किया।" | test |
+| Allowed files reset every turn | (pointing tests pass) |
+| Persona: say nothing before a tool call; say the `<action>` line exactly | — |
+
+258 tests pass. Not yet verified live. Open: skip the hold and grace for a clear yes to a pending readback; Groq token pressure on tool turns.

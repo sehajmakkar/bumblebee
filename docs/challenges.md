@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-032 · "Done: (dry run) would trash_files", then "no permission" (Day 7) ✅ fixed, live re-test pending
+- **Symptom:** the first full confirm loop worked (readback → "हाँ डाल दो" → confirmed → dry run), but the voice read "Done: (dry run) would trash_files" aloud in English. Asked "क्या किया?", it said it was in dry-run and "permission मिलेगा तब कर पाऊँगा". The user concluded deletion was broken.
+- **Root cause:** the `<action>` note was written for a log, not for a voice. The model either copied it word for word or filled the gap with a made-up reason ("permission"). The real reason, test mode, was never something it could say in Hinglish.
+- **Fix:** every note now ends with `Say exactly: "<the Hinglish line>"`. For a dry run that's "Test mode चालू है, इसलिए confirm हो गया पर असल में कुछ नहीं हुआ।"; for trash it names the file and says it can be put back.
+- **Lesson:** in a voice agent, every message the app sends the model about an action is a script for the speaker. Write the sentence you want heard; don't make the model translate internals.
+
 ### C-031 · "VS Code is not installed" (it was) (Day 7) ✅ fixed, live re-test pending
 - **Symptom:** "VS Code खोलो" → "no app called VS Code is installed". "Docker Desktop खोलो" failed the same way. Calendar and Obsidian opened fine.
 - **Root cause:** `installed_apps()` listed only `/Applications`, `/System/Applications` and `~/Applications`. VS Code was still in `~/Downloads`, where it was unzipped, and `open -a` doesn't search there either. Docker's bundle is `Docker.app`; the user (and the menu bar) call it "Docker Desktop", and none of exact/alias/prefix/fuzzy matched.
@@ -44,6 +50,7 @@ Newest first. Mark resolved entries with ✅.
 - **Symptom:** in Finder's Recents view, with one file selected, "इस file को delete कर दो" → `trash_files` refused three times ("only files the user pointed at"). After the first refusal the bot even said "बढ़िया, ये work कर गया।".
 - **Root cause:** three layers. (1) In Recents, Finder's `AXURL` is a *file reference URL* (`file:///.file/id=<volume>.<inode>`), not a path, and we passed it through as is. (2) The model copied that opaque string badly (dropped `id=`, then a bare name, then a `file:` prefix), and the allowlist compares exact strings. (3) Finder's own selection, which named the right file, was never asked. The refusal result also didn't say "nothing was done", so the model filled the gap with a success.
 - **Fix:** resolve reference URLs with `NSURL.filePathURL()`. In the executor, strip `file:` prefixes and accept a name that matches **exactly one** allowed file, then freeze the real path for the readback. Two files with the same name are refused, never guessed. Read Finder's selection by AppleScript, only when a file tool runs and only if Finder is in front (≈ 60 ms, off the voice path). Refusals now say "Nothing was done. Tell the user that plainly."
+- **Round 2 (15:33):** two more refusals. Screenshot names contain macOS's narrow no-break space (U+202F, "3.24.14 PM") and the model typed a plain space; then it left off ".png". Fix: names are compared after NFKC folding and casefolding, with or without the extension (still exactly one match). And `trash_files` now takes **no paths** by default: the executor uses the Finder selection, else the pointed files. Also, the allowlist now resets every turn; before, an earlier turn's files stayed allowed.
 - **Lesson:** never make an LLM copy an opaque ID. Give it a human handle (a file name) and resolve it back in code against a closed set. The safety check stays strict (only pointed or selected files), while the matching gets forgiving.
 
 ### C-028 · A selection made while talking wasn't "ये" until the next turn (Day 7) 🟡 open
