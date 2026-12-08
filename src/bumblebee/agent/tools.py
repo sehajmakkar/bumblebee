@@ -9,6 +9,7 @@ import difflib
 import re
 import subprocess
 import urllib.parse
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from bumblebee.agent.executor import Tool
@@ -195,6 +196,135 @@ def _trash_readback(args: dict) -> str:
     return f"ये {len(names)} files Trash में डाल दूँ: {', '.join(names[:3])}?"
 
 
+# --- Reminders (task 3, D-036): the LLM fills slots, code does the date math -------------
+
+WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+_DAY_WORDS = {
+    "today": 0, "आज": 0, "aaj": 0,
+    "tomorrow": 1, "कल": 1, "kal": 1,
+    "day after tomorrow": 2, "परसों": 2, "parson": 2,
+}  # fmt: skip
+_HI_WEEKDAYS = ["सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार"]
+NIGHT_ENDS = 4  # before 4 am, "tomorrow" still means today's date: the speaker hasn't slept
+_TIME = re.compile(r"^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?$")
+
+
+def _parse_time(t: str) -> tuple[int, int]:
+    m = _TIME.match(t.strip().lower())
+    if not m:
+        raise RuntimeError(f"time must be HH:MM, got '{t}'")
+    h, mi = int(m.group(1)), int(m.group(2) or 0)
+    if m.group(3) == "pm" and h < 12:
+        h += 12
+    elif m.group(3) == "am" and h == 12:
+        h = 0
+    if not (0 <= h <= 23 and 0 <= mi <= 59):
+        raise RuntimeError(f"no such time: '{t}'")
+    return h, mi
+
+
+def _resolve_day(day: str, now: datetime):
+    d = day.strip().lower()
+    today = now.date()
+    if d in _DAY_WORDS:
+        n = _DAY_WORDS[d]
+        if n and now.hour < NIGHT_ENDS:
+            n -= 1
+        return today + timedelta(days=n)
+    for names in (WEEKDAYS, _HI_WEEKDAYS):
+        if d in names:  # its next occurrence, never today
+            ahead = (names.index(d) - today.weekday()) % 7 or 7
+            return today + timedelta(days=ahead)
+    if d.isdigit():  # "15 तारीख": this month if still ahead, else next month
+        n = int(d)
+        for k in range(3):
+            y, mo = today.year + (today.month - 1 + k) // 12, (today.month - 1 + k) % 12 + 1
+            try:
+                cand = today.replace(year=y, month=mo, day=n)
+            except ValueError:
+                continue
+            if cand >= today:
+                return cand
+        raise RuntimeError(f"no day {n} in the next months")
+    try:
+        return datetime.strptime(d, "%Y-%m-%d").date()
+    except ValueError:
+        raise RuntimeError(f"unknown day '{day}'") from None
+
+
+def resolve_when(args: dict, now: datetime) -> datetime:
+    """Slots → an exact local time. Pure, so the calendar rules are unit-tested."""
+    if args.get("in_minutes") not in (None, ""):
+        mins = int(args["in_minutes"])
+        if not 1 <= mins <= 7 * 24 * 60:
+            raise RuntimeError("in_minutes must be 1 to 10080")
+        when = now + timedelta(minutes=mins)
+        return when.replace(second=0, microsecond=0)
+    if not str(args.get("time") or "").strip():
+        raise RuntimeError("no time given: ask the user what time")
+    h, mi = _parse_time(str(args["time"]))
+    day_given = bool(str(args.get("day") or "").strip())
+    date = _resolve_day(str(args.get("day") or "today"), now)
+    when = datetime(date.year, date.month, date.day, h, mi)
+    if when <= now and not day_given:  # "5 बजे" said at 6 pm
+        when += timedelta(days=1)
+    if when <= now:
+        raise RuntimeError("that time has already passed")
+    if when > now + timedelta(days=366):
+        raise RuntimeError("more than a year away")
+    return when
+
+
+def spoken_when(when: datetime, now: datetime) -> str:
+    """'कल, 10 December, शाम 5 बजे': the resolved date, said back so a wrong guess is heard."""
+    days = (when.date() - now.date()).days
+    date = f"{when.day} {when.strftime('%B')}"
+    head = {0: "आज", 1: "कल", 2: "परसों"}.get(days, _HI_WEEKDAYS[when.weekday()])
+    h = when.hour
+    part = "सुबह" if 4 <= h < 12 else "दोपहर" if h < 16 else "शाम" if h < 20 else "रात"
+    h12 = h % 12 or 12
+    clock = f"{h12}:{when.minute:02d}" if when.minute else f"{h12}"
+    return f"{head}, {date}, {part} {clock} बजे"
+
+
+_REMIND = """on run argv
+    set d to current date
+    set day of d to 1
+    set year of d to (item 2 of argv) as integer
+    set month of d to (item 3 of argv) as integer
+    set day of d to (item 4 of argv) as integer
+    set time of d to (item 5 of argv) as integer
+    tell application "Reminders"
+        make new reminder with properties {name:(item 1 of argv), remind me date:d}
+    end tell
+end run"""
+
+
+async def add_reminder(args: dict) -> str:
+    title = re.sub(r"\s+", " ", str(args.get("title", ""))).strip()[:120]
+    if not title:
+        raise RuntimeError("no title: ask the user what to remind them about")
+    now = datetime.now()
+    when = resolve_when(args, now)
+    secs = when.hour * 3600 + when.minute * 60
+    try:  # the title goes in as argv, never into the script text: no script injection
+        await _cmd(
+            "osascript", "-e", _REMIND, title, *map(str, (when.year, when.month, when.day, secs))
+        )
+    except RuntimeError as e:
+        if "-1743" in str(e):  # TCC: Automation for Reminders denied
+            raise RuntimeError(
+                "no permission to use Reminders: System Settings → Privacy & Security → Automation"
+            ) from None
+        raise
+    return f"reminder '{title}' set for {when:%A} {when.isoformat(timespec='minutes')}"
+
+
+def _reminder_done(args: dict, result: str = "") -> str:
+    when = datetime.fromisoformat(re.search(r"\d{4}-\d\d-\d\dT\d\d:\d\d", result)[0])
+    return f"{spoken_when(when, datetime.now())} '{args.get('title', '')}' याद दिला दूँगा।"
+
+
 def default_tools() -> list[Tool]:
     # Descriptions are sent on every request (tokens, Groq TPM): keep them short.
     only_asked = "Only when the user asks you to do it, not when they ask about it."
@@ -232,5 +362,18 @@ def default_tools() -> list[Tool]:
             f"out: the app finds them and asks the user. {only_asked}",
             {"paths": {"type": "array", "items": {"type": "string"}}},
             trash_files, readback=_trash_readback, files_arg="paths", said_done=_trash_done,
+        ),
+        Tool(
+            "add_reminder", "reversible",
+            "Set a reminder in the Reminders app (याद दिलाना). Give day + time, or in_minutes. "
+            f"If no time was said, ask first. {only_asked}",
+            {
+                "title": {"type": "string", "description": "what to remind, short, as said"},
+                "day": {"type": "string", "description": "today | tomorrow | day after "
+                        "tomorrow | a weekday (friday) | day of month (15) | YYYY-MM-DD"},
+                "time": {"type": "string", "description": "24-hour HH:MM, e.g. शाम 5 → 17:00"},
+                "in_minutes": {"type": "integer", "description": "for '10 मिनट बाद'"},
+            },
+            add_reminder, required=["title"], said_done=_reminder_done,
         ),
     ]  # fmt: skip
