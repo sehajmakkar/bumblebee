@@ -28,10 +28,10 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
-### C-026 · Circling a function got an answer about the one above it (Day 7) [open, fix proposed]
+### C-026 · Circling a function got an answer about the one above it (Day 7) ✅ fixed, live re-test pending
 - **Symptom:** after C-025, circles delivered text, but the bot explained the function *above* the circled one; the user corrected it three times ("ये वाला कह रहा हूँ मैं, ये वाला").
 - **Root cause (two):** (1) frame-overlap collection gathered about twice the circled area (≥ 17 lines for a ≈ 9-line box), and the 600-char cap kept the *top* of it: 7/7 targets were cut at exactly 600, losing the bottom, which is often the function actually circled. (2) AX frames aren't pixel truth everywhere. Drawn over a window capture, the Claude app's main UI matches exactly, but its embedded, scaled browser preview reports frames ≈ 1.5× larger and ≈ 250 pt lower than the drawn text, and one target came back in non-reading order.
-- **Fix (proposed):** read the circled crop with on-device OCR (Apple Vision: 7–14 ms fast / 53–77 ms accurate warm), keep the AX line API for native text views, trim over-long targets around the box centre, and log the collected span against the box.
+- **Fix:** the circled crop is read with on-device OCR (Apple Vision, accurate: 53–77 ms warm, warmed at start); the AX line API stays for native text views; AX text by frame only when OCR finds nothing or the text is Devanagari; over-long targets are trimmed around their centre; `gestures.jsonl` logs each target's `source` and `lines` (D-032). Tests: rendered code reads back exact (bar whitespace); pixels beat misaligned frames; centre trim.
 - **Lesson:** the accessibility tree is a model of the UI, not a picture of it. When the user's input is pixels (a circle drawn on screen), the ground truth is the pixels; trust geometry from the tree only after checking it against them.
 
 ### C-025 · Circling a function never told the bot which one (Day 7) ✅ fixed, live re-test pending

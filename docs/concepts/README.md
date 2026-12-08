@@ -20,6 +20,7 @@ Each concept gets a crash lesson right before the code that uses it (see learnin
 | 13 | macOS Accessibility API + TCC permissions | 6 · Dec 6 (early) | 📝 notes written · your words pending |
 | 14 | Screenshots and vision models | 7 · Dec 8 | 📝 notes written · your words pending |
 | 20 | [Pointer gestures: cursor tracking, circle/dwell detection, AX hit-testing](20-pointer-gestures.md) (D-028) | 7 · Dec 8 | 📝 |
+| 21 | [On-device OCR: reading the pixels the user circled](21-on-device-ocr.md) (C-026, D-032) | 7 · Dec 8 | 📝 |
 | 15 | Tool calling, agent loops, risk gating | 7 · Dec 8 | ☐ |
 | 16 | Wake word / keyword spotting (FAR/FRR) | 7 · Dec 8 | ☐ |
 | 17 | CDP and Playwright | 8 · Dec 9 | ☐ |

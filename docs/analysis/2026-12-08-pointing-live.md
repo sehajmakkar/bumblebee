@@ -105,3 +105,13 @@ So there are two causes: the cap trims from the wrong end, and AX frames aren't 
 1. A circle reads its own crop with local OCR, which gives the text actually inside the circle in any app (scaled panes, PDFs, images, canvas). AX stays for native text views, where the line API is exact.
 2. If a target is over the cap, trim around the box centre instead of keeping the top.
 3. Log the collected span against the box (`span_y`, `n_lines`) in `gestures.jsonl` so drift is measurable.
+
+### Applied (same evening)
+| Fix | Check |
+|---|---|
+| OCR the circled crop (D-032) | `tests/test_ocr.py`: 5 rendered code lines read back in order, identifiers exact (one stray space, indentation lost); live `point_at` 28–73 ms; warm-up 191 ms at tracker start |
+| Trim around the centre | test: 40 lines → the middle ≈ 15, whole and in order |
+| Fresh selection = "ये" | tests: selected-then-asked gets the "selected in Claude" target without "ये"; same selection next turn is only context; a circle beats it |
+| Log `source`, `lines` | in `gestures.jsonl` |
+
+220 tests pass. Not yet verified live: circling in the Claude code pane, and selecting then asking.
