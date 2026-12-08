@@ -57,12 +57,23 @@ def _strategy(hold: float) -> tuple[HinglishTurnStopStrategy, list[float]]:
     return s, stops
 
 
-@pytest.mark.parametrize("text", ["और", "अच्छा और।", "मतलब वो", "so"])
+@pytest.mark.parametrize("text", ["और", "अच्छा और।", "मतलब वो", "so", "हाँ तो मतलब", "matlab"])
 def test_trails_off(text):
     assert trails_off(text)
 
 
-@pytest.mark.parametrize("text", ["ठीक है।", "और क्या?", "Python में क्या फर्क है?", ""])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ठीक है।",
+        "और क्या?",
+        "Python में क्या फर्क है?",
+        "",
+        "नहीं नहीं, इस function का मतलब।",  # 05:18: "meaning", not a trail-off
+        "इस word की मतलब",
+        "is line ka matlab",
+    ],
+)
 def test_does_not_trail_off(text):
     assert not trails_off(text)
 

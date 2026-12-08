@@ -72,13 +72,24 @@ _END = re.compile(r"[?।.!]\s*$")
 WORD = re.compile(r"[\w\u0900-\u0963\u0966-\u097F]+")
 
 
+# "इस function का मतलब।": मतलब after का/की/के is the noun "meaning", a finished question,
+# not the trailing "matlab…" (05:18 run: two turns held 1 s for nothing)
+_POSSESSIVE = {"का", "की", "के", "ka", "ki", "ke"}
+
+
+def _ends_on_filler(words: list[str]) -> bool:
+    if not words or words[-1] not in FILLERS:
+        return False
+    return not (words[-1] in ("मतलब", "matlab") and len(words) > 1 and words[-2] in _POSSESSIVE)
+
+
 def trails_off(text: str) -> bool:
     """True if the transcript ends on a filler ("अच्छा और", "मतलब वो…"), not a question."""
     text = text.strip()
     if not text or text.endswith("?"):
         return False
     words = WORD.findall(text.lower())
-    return bool(words) and words[-1] in FILLERS
+    return _ends_on_filler(words)
 
 
 def sounds_finished(text: str) -> bool:
@@ -89,7 +100,7 @@ def sounds_finished(text: str) -> bool:
     if text.endswith("?"):  # "Quant तो?", "है ना?": a question tag, not a trail-off
         return True
     words = WORD.findall(text.lower())
-    return bool(words) and words[-1] not in FILLERS
+    return bool(words) and not _ends_on_filler(words)
 
 
 class HinglishTurnStopStrategy(TurnAnalyzerUserTurnStopStrategy):
