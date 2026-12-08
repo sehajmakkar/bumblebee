@@ -30,7 +30,7 @@ from pipecat.turns.user_start.vad_user_turn_start_strategy import VADUserTurnSta
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.agent.executor import ConfirmGate, Executor
-from bumblebee.agent.tools import default_tools
+from bumblebee.agent.tools import default_tools, finder_selection
 from bumblebee.config import ROOT, load_config
 from bumblebee.context.injector import ContextPrefetcher, ScreenContext
 from bumblebee.context.pointing import PointerTracker
@@ -158,6 +158,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             dry_run=ag.get("dry_run", True),
             confirm_secs=ag.get("confirm_secs", 20.0),
             max_steps=ag.get("max_steps", 6),
+            selected=finder_selection,
         )
         executor.register(llm)
     context = LLMContext()  # tools are attached per turn by ConfirmGate (command words only)

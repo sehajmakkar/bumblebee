@@ -7,6 +7,7 @@ model's arguments are untrusted (they may come from text it read on screen).
 import asyncio
 import difflib
 import re
+import subprocess
 import urllib.parse
 from pathlib import Path
 
@@ -21,12 +22,42 @@ ALIASES = {  # what people say → the app's real name
 CMD_SECS = 10.0
 
 
+_BUNDLE = "kMDItemContentType == 'com.apple.application-bundle'"
+_apps_cache: list[str] | None = None
+
+
 def installed_apps() -> list[str]:
-    names = []
+    """Every app bundle Spotlight knows (≈ 50 ms, cached), wherever it lives: VS Code was in
+    ~/Downloads (Dec 8 15:18). The usual folders are the fallback if Spotlight is off."""
+    global _apps_cache
+    if _apps_cache is not None:
+        return _apps_cache
+    names = set()
+    try:
+        out = subprocess.run(
+            ["mdfind", _BUNDLE],
+            capture_output=True, text=True, timeout=3,
+        ).stdout  # fmt: skip
+        names = {Path(line).stem for line in out.splitlines() if line.endswith(".app")}
+    except (OSError, subprocess.TimeoutExpired):
+        pass
     for d in APP_DIRS:
         if d.is_dir():
-            names += [p.stem for p in d.glob("*.app")] + [p.stem for p in d.glob("*/*.app")]
-    return sorted(set(names) | {"Finder"})
+            names |= {p.stem for p in d.glob("*.app")} | {p.stem for p in d.glob("*/*.app")}
+    _apps_cache = sorted(names | {"Finder"})
+    return _apps_cache
+
+
+def _app_path(name: str) -> str:
+    """Bundle path for `open`: `open -a` only searches standard folders."""
+    try:
+        out = subprocess.run(
+            ["mdfind", f"{_BUNDLE} && kMDItemFSName == '{name}.app'"],
+            capture_output=True, text=True, timeout=3,
+        ).stdout.splitlines()  # fmt: skip
+        return out[0] if out else name
+    except (OSError, subprocess.TimeoutExpired):
+        return name
 
 
 def resolve_app(said: str, apps: list[str] | None = None) -> str | None:
@@ -41,6 +72,10 @@ def resolve_app(said: str, apps: list[str] | None = None) -> str | None:
     starts = [a for a in apps if a.lower().startswith(s)] if len(s) >= 3 else []
     if len(starts) == 1:
         return starts[0]
+    # "Docker Desktop" → Docker: the app's name is the first word(s) of what was said
+    heads = [a for a in apps if s.startswith(a.lower() + " ")]
+    if heads:
+        return max(heads, key=len)
     close = difflib.get_close_matches(s, list(by_lower), n=1, cutoff=0.75)
     return by_lower[close[0]] if close else None
 
@@ -64,8 +99,20 @@ async def open_app(args: dict) -> str:
     app = resolve_app(str(args.get("name", "")))
     if app is None:
         raise RuntimeError(f"no app called '{args.get('name', '')}' is installed")
-    await _cmd("open", "-a", app)
+    await _cmd("open", "-a", await asyncio.to_thread(_app_path, app))
     return f"opened {app}"
+
+
+async def quit_app(args: dict) -> str:
+    """Quit politely (AppleScript `quit`): apps with unsaved work ask to save, so nothing is
+    lost silently. That's why this is `reversible`, not `consequential`."""
+    app = resolve_app(str(args.get("name", "")))
+    if app is None:
+        raise RuntimeError(f"no app called '{args.get('name', '')}' is installed")
+    if app == "Finder":
+        raise RuntimeError("Finder can't be quit")
+    await _cmd("osascript", "-e", f'tell application "{app}" to quit')
+    return f"quit {app}"
 
 
 def _web_url(url: str) -> str:
@@ -111,6 +158,30 @@ async def trash_files(args: dict) -> str:
     return f"moved {len(files)} file(s) to Trash (undo: put back from Trash)"
 
 
+_SELECTION = """tell application "Finder"
+    set out to ""
+    repeat with f in (get selection as alias list)
+        set out to out & POSIX path of f & linefeed
+    end repeat
+end tell
+return out"""
+
+
+async def finder_selection() -> list[str]:
+    """What is selected in Finder, only if Finder is the app in front: a selection left in a
+    background window is not what "इसको" means. ≈ 60 ms, run only when a file tool is called."""
+    from AppKit import NSWorkspace
+
+    front = NSWorkspace.sharedWorkspace().frontmostApplication()
+    if front is None or str(front.bundleIdentifier()) != "com.apple.finder":
+        return []
+    try:
+        out = await _cmd("osascript", "-e", _SELECTION)
+    except (RuntimeError, TimeoutError):
+        return []
+    return [line.rstrip("/") for line in out.splitlines() if line.strip()]
+
+
 def _trash_readback(args: dict) -> str:
     names = [Path(str(p)).name for p in args.get("paths") or []]
     if len(names) == 1:
@@ -127,6 +198,12 @@ def default_tools() -> list[Tool]:
             f"Open or switch to a Mac app. {only_asked}",
             {"name": {"type": "string", "description": "app name as said, e.g. 'VS Code'"}},
             open_app, required=["name"],
+        ),
+        Tool(
+            "quit_app", "reversible",
+            f"Quit (close) a Mac app. {only_asked}",
+            {"name": {"type": "string"}},
+            quit_app, required=["name"],
         ),
         Tool(
             "open_url", "reversible",

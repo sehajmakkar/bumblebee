@@ -201,3 +201,59 @@ def test_confirm_gate_runs_on_yes_and_attaches_tools_on_commands(tmp_path):
     assert "<action>Done: ok</action>" in ctx.get_messages()[-1]["content"]
     assert ctx.tools is not NOT_GIVEN  # "भेज" is a command word
     assert asyncio.run(turn("और क्या हाल है")).tools is NOT_GIVEN
+
+
+def test_resolve_app_by_first_word():
+    apps = ["Docker", "Visual Studio Code", "Notes"]
+    assert resolve_app("Docker Desktop", apps) == "Docker"
+    assert resolve_app("visual studio code", apps) == "Visual Studio Code"
+
+
+def test_installed_apps_finds_apps_outside_applications():
+    """VS Code lived in ~/Downloads; Spotlight finds bundles anywhere (live, this Mac)."""
+    from bumblebee.agent.tools import installed_apps
+
+    apps = installed_apps()
+    assert "Calendar" in apps and "Finder" in apps
+
+
+def test_badly_copied_paths_map_to_the_pointed_file(tmp_path):
+    """Dec 8 15:22: the model sent "file:/.file/…" and dropped "id=": refused 3 times."""
+    ran = []
+    ex = _ex(tmp_path, ran)
+    ex.set_files(["/Users/x/Downloads/testing-graph.webp"])
+    for said in ["file:testing-graph.webp", "file:///Users/x/Downloads/testing-graph.webp"]:
+        r = asyncio.run(ex.call("trash", {"paths": [said]}))
+        assert r["status"] == "needs_confirmation"
+        assert ex.pending.args["paths"] == ["/Users/x/Downloads/testing-graph.webp"]
+    r = asyncio.run(ex.call("trash", {"paths": ["/Users/x/other.webp"]}))
+    assert r["status"] == "refused" and "Nothing was done" in r["note"]
+
+
+def test_same_name_in_two_folders_is_not_guessed(tmp_path):
+    ex = _ex(tmp_path, [])
+    ex.set_files(["/a/report.pdf", "/b/report.pdf"])
+    assert asyncio.run(ex.call("trash", {"paths": ["report.pdf"]}))["status"] == "refused"
+
+
+def test_finder_selection_counts_as_pointed(tmp_path):
+    async def selected():
+        return ["/Users/x/Downloads/testing-graph.webp"]
+
+    ex = _ex(tmp_path, [], selected=selected)
+    r = asyncio.run(ex.call("trash", {"paths": ["testing-graph.webp"]}))
+    assert r["status"] == "needs_confirmation"
+
+
+def test_file_reference_urls_resolve_to_real_paths(tmp_path, monkeypatch):
+    """Finder's Recents view gives file:///.file/id=… URLs (live, this Mac)."""
+    from Foundation import NSURL
+
+    from bumblebee.context import pointing
+
+    f = tmp_path / "testing graph.webp"
+    f.write_bytes(b"x")
+    ref = NSURL.fileURLWithPath_(str(f)).fileReferenceURL()
+    assert "/.file/id=" in str(ref.absoluteString())
+    monkeypatch.setattr(pointing, "_attr", lambda el, name: ref if name == "AXURL" else None)
+    assert pointing._file(object()) == str(f.resolve())

@@ -296,7 +296,10 @@ def _file(el) -> str:
             return ""
         u = _attr(el, "AXURL")
         if u is not None and hasattr(u, "absoluteString"):
-            url = str(u.absoluteString())
+            # Finder's Recents/search views give file *reference* URLs (file:///.file/id=…):
+            # filePathURL resolves them to the real path (Dec 8 15:22, C-029)
+            real = u.filePathURL() if hasattr(u, "filePathURL") else None
+            url = str((real or u).absoluteString())
             if url.startswith("file://"):
                 return unquote(urlparse(url).path)
         el = _attr(el, "AXParent")

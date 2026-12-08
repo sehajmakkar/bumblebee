@@ -53,7 +53,7 @@ ACTION_STEMS = (
     "खोल", "khol", "open", "search", "सर्च", "गूगल", "google", "ढूँढ", "ढूंढ", "dhoondh",
     "delete", "डिलीट", "हटा", "hata", "trash", "ट्रैश", "भेज", "bhej", "send", "launch",
     "चालू", "chalu", "start", "merge", "मर्ज", "zip", "move", "मूव", "reminder", "रिमाइंडर",
-    "याद दिला", "yaad dila",
+    "याद दिला", "yaad dila", "बंद", "band kar", "close", "quit",
 )  # fmt: skip
 
 
@@ -106,8 +106,10 @@ class Executor:
         dry_run: bool = False,
         confirm_secs: float = 20.0,
         max_steps: int = 6,
+        selected: Callable[[], Awaitable[list[str]]] | None = None,
     ):
         self.tools = {t.name: t for t in tools}
+        self._selected = selected  # files selected in Finder, read only when a file tool runs
         self._log_path = log_path
         self._run_id = run_id
         self.dry_run = dry_run
@@ -124,6 +126,21 @@ class Executor:
         """Files the user just pointed at: the only paths file tools accept."""
         self.allowed_files = files
 
+    async def _allowed(self) -> list[str]:
+        """Pointed files, plus what is selected in Finder (asked only when a file tool runs)."""
+        sel = await self._selected() if self._selected else []
+        return list(dict.fromkeys([*self.allowed_files, *sel]))
+
+    @staticmethod
+    def _match(path: str, allowed: list[str]) -> str | None:
+        """The model copies paths badly (Dec 8: dropped "id=", added "file:"): accept the
+        exact path, or a name that matches exactly one allowed file. Never a new path."""
+        p = str(path).strip().removeprefix("file://").removeprefix("file:").strip()
+        if p in allowed:
+            return p
+        named = [a for a in allowed if Path(a).name == Path(p).name]
+        return named[0] if len(named) == 1 else None
+
     async def call(self, name: str, args: dict) -> dict:
         """A tool call from the model. Never raises: errors go back to the model as text."""
         tool = self.tools.get(name)
@@ -133,13 +150,14 @@ class Executor:
         if self._steps > self._max_steps:
             return self._log("refused", name, args, error="step limit: ask the user what to do")
         if tool.files_arg:
-            paths = args.get(tool.files_arg) or []
-            bad = [p for p in paths if p not in self.allowed_files]
-            if bad or not paths:
+            allowed = await self._allowed()
+            paths = [self._match(p, allowed) for p in args.get(tool.files_arg) or []]
+            if not paths or None in paths:
                 return self._log(
-                    "refused", name, args,
-                    error="only files the user pointed at or selected; ask them to point at them",
+                    "refused", name, args, allowed=allowed,
+                    error="only files the user pointed at or selected; nothing was done",
                 )  # fmt: skip
+            args = {**args, tool.files_arg: paths}  # the real paths, frozen for the yes
         if tool.risk == "consequential":
             ask = tool.readback(args)
             self.pending = Pending(tool, dict(args), ask, time.monotonic())
@@ -197,7 +215,11 @@ class Executor:
         if event == "done":
             return {"status": "done", "result": extra.get("result", "")}
         if event in ("refused", "failed"):
-            return {"status": event, "error": extra.get("error", "")}
+            return {
+                "status": event,
+                "error": extra.get("error", ""),
+                "note": "Nothing was done. Tell the user that plainly in one line.",
+            }
         return {"status": event}
 
     def schemas(self):
