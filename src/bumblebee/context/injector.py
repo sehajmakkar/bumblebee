@@ -34,6 +34,8 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 from bumblebee.context.pointing import (
     LOOK_BACK_SECS,
+    MAX_TARGET_CHARS,
+    Gesture,
     Pointed,
     PointerTracker,
     point_at,
@@ -203,7 +205,7 @@ def screen_block(
     parts = [snap.header()]
     if pointed:  # first: it's what "ये" means, the rest is context
         parts.append(pointed)
-    if snap.selection:
+    if snap.selection and snap.selection[:200] not in pointed:  # not twice when it's "ये"
         parts.append(f"selected text:\n{snap.selection}")
     if snap.text:
         near = snap.text
@@ -302,6 +304,7 @@ class ScreenContext(FrameProcessor):
         self._kept_timeout = kept_timeout_secs
         self._tracker = tracker
         self._seen: Seen | None = None  # last description, re-attached while its window stays
+        self._last_sel = ""  # selection seen at the previous turn: a new one is "ये"
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -317,12 +320,24 @@ class ScreenContext(FrameProcessor):
         if self._tracker is not None:
             samples = self._tracker.since(self._prefetcher.started - LOOK_BACK_SECS)
             gesture = read_gesture(samples)
+        # A selection made since the last turn is the clearest "ये" there is: it beats a
+        # dwell or a resting mouse (a drag-select ends with the mouse resting on its last
+        # line), not a circle. One already seen last turn is only context.
+        sel = snap.selection if snap is not None else ""
+        fresh_sel = bool(sel) and sel != self._last_sel
+        if snap is not None:
+            self._last_sel = sel
+        if fresh_sel and (gesture is None or gesture.kind != "circle"):
+            gesture = Gesture("selection")
         kind = route(said, snap, pointing=gesture.kind if gesture else "")
         pointed = None
-        if gesture is not None and gesture.kind != "none" and kind != "none":
+        if gesture is not None and gesture.kind == "selection" and kind != "none":
+            pointed = Pointed(gesture, app=snap.app, text=sel[: 2 * MAX_TARGET_CHARS])
+            pointed.source = "selection"
+        elif gesture is not None and gesture.kind != "none" and kind != "none":
             pointed = await self._point(gesture)
-            if pointed and (pointed.text or pointed.files) and not wants_vision(said):
-                kind = "text"  # the pointed text answers "ये क्या है?" without pixels
+        if pointed and (pointed.text or pointed.files) and not wants_vision(said):
+            kind = "text"  # the pointed text answers "ये क्या है?" without pixels
         pointed_line = pointed.line() if pointed else ""
         look: dict = {}
         shot, base, earlier = None, snap, ""
@@ -406,6 +421,8 @@ class ScreenContext(FrameProcessor):
                 "chars": len(pointed.text) if pointed else 0,  # sizes only, never the text
                 "files": len(pointed.files) if pointed else 0,
                 "hit_ms": round(pointed.ms, 1) if pointed else None,
+                "source": pointed.source if pointed else None,  # lines | ocr | frames | selection
+                "lines": pointed.text.count("\n") + 1 if pointed and pointed.text else 0,
                 "used": bool(pointed_line),
             }
             line = json.dumps(g, ensure_ascii=False) + "\n"

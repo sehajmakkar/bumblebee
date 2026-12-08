@@ -125,8 +125,12 @@ def wants_vision(text: str) -> bool:
 def route(text: str, snap: Snapshot | None, pointing: str = "") -> str:
     """none | text | vision. pointing: the gesture this turn ("circle", "dwell", ...).
     A circle is deliberate enough on its own ("नहीं, @ sign का मतलब" while circling);
-    a dwell also needs "ये / इसको", since the mouse often just rests on things."""
-    asked = about_screen(text) or pointing == "circle" or (pointing == "dwell" and deictic(text))
+    a fresh selection too; a dwell also needs "ये / इसको", since the mouse often just rests."""
+    asked = (
+        about_screen(text)
+        or pointing in ("circle", "selection")
+        or (pointing == "dwell" and deictic(text))
+    )
     if not asked:
         return "none"
     if wants_vision(text):

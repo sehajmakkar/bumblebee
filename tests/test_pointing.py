@@ -153,6 +153,7 @@ def test_electron_line_api_stub_falls_back_to_frame_text(monkeypatch):
     monkeypatch.setattr(P, "_index_at", lambda el, x, y: 0)  # the stub: "index 0"
     monkeypatch.setattr(P, "_lines", lambda el, a, b: "")  # ...and no text
     monkeypatch.setattr(P, "_text_near", lambda el, box: "def find_loop(pts):")
+    monkeypatch.setattr(P, "_read_pixels", lambda box: "")  # OCR found nothing here
     for g in (Gesture("circle", box=(100, 100, 200, 80)), Gesture("dwell", [(150, 120)])):
         assert P.point_at(g).text == "def find_loop(pts):"
 
@@ -172,3 +173,103 @@ def test_pointed_target_shortens_the_nearby_text():
     near = short.split("text near the cursor (newest last):\n")[1].split("\n</screen>")[0]
     assert len(near) <= 600 and near.startswith("line ") and "line 0059" in near
     assert len(short) < len(full) - 1000
+
+
+def _fake_ax(monkeypatch, framed: str, pixels: str):
+    import bumblebee.context.pointing as P
+
+    monkeypatch.setattr(P, "_system", lambda: object())
+    monkeypatch.setattr(P, "window_at", lambda x, y: {"kCGWindowOwnerName": "Claude"})
+    monkeypatch.setattr(P, "_element_at", lambda s, x, y: "el")
+    monkeypatch.setattr(P, "_str", lambda el, name: "AXStaticText")
+    monkeypatch.setattr(P, "_file", lambda el: "")
+    monkeypatch.setattr(P, "_index_at", lambda el, x, y: 0)
+    monkeypatch.setattr(P, "_lines", lambda el, a, b: "")
+    monkeypatch.setattr(P, "_text_near", lambda el, box: framed)
+    monkeypatch.setattr(P, "_read_pixels", lambda box: pixels)
+    return P
+
+
+def test_circle_trusts_pixels_over_ax_frames(monkeypatch):
+    """C-026: AX frames in a scaled pane sit away from the drawn text, so frame overlap
+    returned the function above; the pixels inside the circle are the truth."""
+    P = _fake_ax(monkeypatch, framed="def _file(el):", pixels="def _frame(el):")
+    p = P.point_at(Gesture("circle", box=(100, 100, 200, 80)))
+    assert p.text == "def _frame(el):" and p.source == "ocr"
+
+
+def test_devanagari_falls_back_to_ax_text(monkeypatch):
+    """Apple's OCR has no Hindi model: Devanagari comes back as junk, the AX text is right."""
+    P = _fake_ax(monkeypatch, framed="क्या हाल है भाई", pixels="aT 6 6Te")
+    p = P.point_at(Gesture("circle", box=(100, 100, 200, 80)))
+    assert p.text == "क्या हाल है भाई" and p.source == "frames"
+
+
+def test_long_target_is_trimmed_around_its_centre():
+    """C-026: a cut that keeps the top drops the circled lines at the bottom of the box."""
+    from bumblebee.context.pointing import _trim_middle
+
+    text = "\n".join(f"line {i:02d} " + "x" * 30 for i in range(40))
+    out = _trim_middle(text, 600)
+    kept = [int(t.split()[1]) for t in out.split("\n")]
+    assert len(out) <= 600 and kept == list(range(kept[0], kept[-1] + 1))  # whole, in order
+    assert kept[0] > 5 and kept[-1] < 34 and 19 <= sum(kept) / len(kept) <= 21  # centred
+    assert _trim_middle("short", 600) == "short"
+
+
+def _sel_turns(tmp_path, said_list, selection, circle=False, monkeypatch=None):
+    """Run turns through ScreenContext with a fixed selection; return each turn's message."""
+    from types import SimpleNamespace
+
+    import bumblebee.context.injector as inj
+
+    class Pre:
+        started = 100.0
+
+        async def get(self, wait):
+            return Snapshot(app="Claude", ax_ok=True, selection=selection, text="z" * 200), 0.0
+
+        async def shot(self, wait):
+            return None, 0.0
+
+    class Tr:
+        def since(self, t0):
+            return _circle(t0=99.0) if circle else _still(500, 500, 2.0, 99.0)
+
+    if monkeypatch is not None:
+        hit = Pointed(Gesture("circle"), app="Claude", text="def circled():", ms=2.0)
+        monkeypatch.setattr(inj, "point_at", lambda g: hit)
+    ctx = ScreenContext(Pre(), tmp_path / "context.jsonl", "t", tracker=Tr())
+    out = []
+    for said in said_list:
+
+        class Ctx:
+            msgs = [{"role": "user", "content": said}]
+
+            def get_messages(self):
+                return list(self.msgs)
+
+            def set_messages(self, m):
+                self.msgs = m
+
+        frame = SimpleNamespace(context=Ctx())
+        asyncio.run(ctx._add_screen(frame))
+        out.append(frame.context.msgs[-1]["content"])
+    return out
+
+
+def test_fresh_selection_is_what_ye_means(tmp_path):
+    """Select, then ask: the selection is the target even without "ये" or a gesture; asked
+    again with the same selection, it's only context."""
+    first, second = _sel_turns(tmp_path, ["explain करो", "और batao"], "@dataclass")
+    assert 'means by "ये / इसको / this" (selected in Claude)' in first
+    assert first.count("@dataclass") == 1  # not repeated under "selected text"
+    assert "selected in Claude" not in second  # same selection: old news
+    rows = (tmp_path / "gestures.jsonl").read_text()
+    assert '"kind": "selection"' in rows and '"source": "selection"' in rows
+
+
+def test_circle_beats_a_selection(tmp_path, monkeypatch):
+    (msg,) = _sel_turns(tmp_path, ["ये क्या है?"], "@dataclass", circle=True, monkeypatch=monkeypatch)
+    assert "(circled in Claude)" in msg and "def circled():" in msg
+    assert "selected text:\n@dataclass" in msg  # still there, as context
