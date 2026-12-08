@@ -28,6 +28,24 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-031 · "VS Code is not installed" (it was) (Day 7) ✅ fixed, live re-test pending
+- **Symptom:** "VS Code खोलो" → "no app called VS Code is installed". "Docker Desktop खोलो" failed the same way. Calendar and Obsidian opened fine.
+- **Root cause:** `installed_apps()` listed only `/Applications`, `/System/Applications` and `~/Applications`. VS Code was still in `~/Downloads`, where it was unzipped, and `open -a` doesn't search there either. Docker's bundle is `Docker.app`; the user (and the menu bar) call it "Docker Desktop", and none of exact/alias/prefix/fuzzy matched.
+- **Fix:** ask Spotlight for every app bundle (`mdfind kMDItemContentType == 'com.apple.application-bundle'`: 341 apps in 41 ms, cached) and launch by full bundle path. Add a leading-word match: if what was said starts with an app's name plus a space, take the longest such name.
+- **Lesson:** don't model the user's machine on the default layout. Ask the OS index (Spotlight) the same question the user would ask Finder.
+
+### C-030 · "जवाब नहीं बन पाया" before every action (Day 7) ✅ fixed, live re-test pending
+- **Symptom:** every tool call was preceded by "हम्म, इसका जवाब नहीं बन पाया। कुछ और पूछो?", then the real reply came ≈ 4 s later. Later the model started saying that line by itself ("calendar बंद कर दो").
+- **Root cause:** `EmptyReplyGuard` (C-011) speaks a fallback when a response ends with no text. A tool-call response has no text **by design**: the words come from the second LLM call after the result. And the assistant aggregator only sends that follow-up after the bot stops speaking, so the fallback's 3–4 s of audio delayed it. The fallback then sat in history, and the model imitated it.
+- **Fix:** the guard watches for `FunctionCallsStartedFrame`. It's a system frame, so it can arrive *during* the 50 ms grace sleep; the guard checks again after the sleep and stays silent if a tool was called.
+- **Lesson:** a safety net written for one protocol (text replies) misfires when the protocol grows (tool calls). And anything you say goes into the context: a wrong fallback is copied by the model on later turns.
+
+### C-029 · "Delete this file" refused 3/3 though the file was selected (Day 7) ✅ fixed, live re-test pending
+- **Symptom:** in Finder's Recents view, with one file selected, "इस file को delete कर दो" → `trash_files` refused three times ("only files the user pointed at"). After the first refusal the bot even said "बढ़िया, ये work कर गया।".
+- **Root cause:** three layers. (1) In Recents, Finder's `AXURL` is a *file reference URL* (`file:///.file/id=<volume>.<inode>`), not a path, and we passed it through as is. (2) The model copied that opaque string badly (dropped `id=`, then a bare name, then a `file:` prefix), and the allowlist compares exact strings. (3) Finder's own selection, which named the right file, was never asked. The refusal result also didn't say "nothing was done", so the model filled the gap with a success.
+- **Fix:** resolve reference URLs with `NSURL.filePathURL()`. In the executor, strip `file:` prefixes and accept a name that matches **exactly one** allowed file, then freeze the real path for the readback. Two files with the same name are refused, never guessed. Read Finder's selection by AppleScript, only when a file tool runs and only if Finder is in front (≈ 60 ms, off the voice path). Refusals now say "Nothing was done. Tell the user that plainly."
+- **Lesson:** never make an LLM copy an opaque ID. Give it a human handle (a file name) and resolve it back in code against a closed set. The safety check stays strict (only pointed or selected files), while the matching gets forgiving.
+
 ### C-028 · A selection made while talking wasn't "ये" until the next turn (Day 7) 🟡 open
 - **Symptom:** the user selected a new function and asked "और जैसे ये function है ये"; the bot answered about the *previous* selection. Only after "नहीं नहीं, ये जो मैंने select किया हुआ है अब" did it pick up the new one.
 - **Root cause (from the log):** the AX snapshot, selection included, is taken when you *start* speaking (14:54:09.2), so it's off the critical path. The user selected while saying "ये", after the snapshot. The turn saw the old selection (not fresh → only context), and the next turn saw the new one as fresh.
