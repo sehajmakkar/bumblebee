@@ -2,8 +2,7 @@
 
 import Image from "next/image";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
-import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
-import { brand, cursorColors, measured, type CursorColor } from "@/config/site";
+import { brand, measured } from "@/config/site";
 import { displayName, useAssistant } from "../assistant-provider";
 import { Stage } from "./stage";
 import caravaggio from "@/assets/hero-caravaggio.jpg";
@@ -116,10 +115,7 @@ export function Hero({ art = "caravaggio" }: { art?: HeroArt }) {
         </div>
 
         <div className="mt-12 md:mt-16">
-          <Controls />
-          <div className="mt-3">
-            <Stage />
-          </div>
+          <Stage />
           <p className="mt-4 text-center text-[13px] leading-relaxed text-fg-3">
             The computer-use half is being built now; this shows the behaviour it ships with. Timings are p50s from our logs ({measured.when}).
           </p>
@@ -129,39 +125,3 @@ export function Hero({ art = "caravaggio" }: { art?: HeroArt }) {
   );
 }
 
-function Controls() {
-  const { name, setName, color, setColor } = useAssistant();
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5 backdrop-blur-md">
-      <label className="flex min-w-0 items-center gap-3">
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-fg-3">Name it</span>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value.slice(0, 18))}
-          placeholder="Broski"
-          className="w-[150px] rounded-md border border-line-2 bg-bg px-2.5 py-1 text-[14px] text-fg outline-none focus:border-white/30"
-          aria-describedby="wake-note"
-        />
-        <span id="wake-note" className="hidden text-[13px] text-fg-3 sm:inline">
-          the name is the wake word: “{displayName(name)}, …”
-        </span>
-      </label>
-      <div className="flex items-center gap-3">
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-fg-3">Cursor</span>
-        <GlassTabs<CursorColor>
-          aria-label="Cursor colour"
-          size="sm"
-          value={color}
-          onValueChange={(v) => v && setColor(v)}
-          highlightClassName="bg-neutral-700"
-          options={cursorColors.map((c) => ({
-            value: c.id,
-            "aria-label": c.label,
-            icon: <span className="size-2.5 rounded-full" style={{ background: c.hex }} />,
-            label: <span className="hidden sm:inline">{c.label}</span>,
-          }))}
-        />
-      </div>
-    </div>
-  );
-}

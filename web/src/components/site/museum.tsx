@@ -6,7 +6,7 @@
 
 import Image, { type StaticImageData } from "next/image";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, Check, Hand, Lock, Volume2, X } from "lucide-react";
+import { ArrowRight, Check, Hand, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   GlassAccordion,
@@ -14,7 +14,6 @@ import {
   GlassAccordionItem,
   GlassAccordionTrigger,
 } from "@/components/liquid-glass/glass-accordion";
-import { GlassSlideToConfirm } from "@/components/liquid-glass/glass-slide-to-confirm";
 import { brand, exhibits, faqs, measured } from "@/config/site";
 import bust from "@/assets/marble/bust-voice.jpg";
 import hall from "@/assets/marble/hall.jpg";
@@ -26,6 +25,7 @@ import texture from "@/assets/marble/texture.jpg";
 import textureDark from "@/assets/marble/texture-dark.jpg";
 import thinker from "@/assets/marble/thinker.jpg";
 import { displayName, useAssistant } from "../assistant-provider";
+import { MacWindow, NODE_EADDRINUSE, PROMPT, TERM_FONT } from "./mac";
 import { Logo } from "./hero";
 import { WaitlistForm } from "./waitlist-form";
 
@@ -381,17 +381,63 @@ function Studio() {
 
 /* ---------------- Room II · pointing (interactive) ---------------- */
 
-type TermLine = { id: string; text: React.ReactNode; plain: string; answer: string; weight: number };
-const termLines: TermLine[] = [
-  { id: "cmd", plain: "npm run dev", text: <><span className="text-[#8fd3ff]">~/code/shop</span> <span className="text-white/40">$</span> npm run dev</>, weight: 1, answer: "Ye dev server start karne ki command hai. Server chala, par port 3000 pe start nahi ho paya." },
-  { id: "pkg", plain: "> shop@0.1.0 dev", text: <span className="text-white/45">&gt; shop@0.1.0 dev</span>, weight: 0, answer: "Ye bas package ka naam aur script hai. Asli baat neeche wali error mein hai." },
-  { id: "next", plain: "> next dev", text: <span className="text-white/45">&gt; next dev</span>, weight: 0, answer: "Next.js ka development server. Isme kuch galat nahi, problem neeche hai." },
-  { id: "err", plain: "Error: listen EADDRINUSE: address already in use :::3000", text: <span className="text-[#ff8a7a]">Error: listen EADDRINUSE: address already in use :::3000</span>, weight: 3, answer: "Port 3000 pe pehle se ek server chal raha hai. Purana band karoon, ya isse 3001 pe chala doon?" },
-  { id: "at", plain: "at Server.setupListenHandle [as _listen2] (node:net:1908:16)", text: <span className="pl-4 text-white/40">at Server.setupListenHandle [as _listen2] (node:net:1908:16)</span>, weight: 2, answer: "Ye Node ka stack trace hai, isme fix karne ko kuch nahi. Asli error upar hai: port 3000 busy hai." },
-];
-const SCREEN_ANSWER = "Iss window mein Next.js ka dev server fail hua hai, kyunki port 3000 pehle se busy hai. Purana process band karoon?";
+// The terminal shows Node's real output for a busy port (see mac.tsx). Each
+// line belongs to a group; the answer comes from the most telling group circled.
+type TermLine = { id: string; plain: string; group: string };
+const TERM_FROM = 5; // the window is scrolled to the bottom: 27 rows, from "node:events"
+const termLines: TermLine[] = NODE_EADDRINUSE.slice(TERM_FROM).map((l, i) => ({ id: `l${i}`, plain: l.t, group: l.g }));
+const ANSWERS: Record<string, [weight: number, answer: string]> = {
+  err: [5, "Port 3000 pe pehle se ek server chal raha hai. Purana band karoon, ya isse 3001 pe chala doon?"],
+  obj: [4, "Ye error ki details hain: code EADDRINUSE, port 3000. Matlab port pehle se kisi aur process ke paas hai."],
+  at: [3, "Ye stack trace hai. server.js ki pehli line pe listen() fail hua, kyunki port 3000 pehle se busy hai."],
+  ev: [2, "Node bol raha hai ki server ki error kisi ne handle nahi ki, isliye process band ho gaya. Wajah: port 3000 busy hai."],
+  ver: [1, "Ye bas Node ka version hai, v20.20.0. Dikkat version mein nahi, port 3000 mein hai."],
+  prompt: [1, "Terminal nayi command ke liye ready hai. Pehle lsof -i :3000 se dekho port 3000 kaun le kar baitha hai."],
+};
+const SCREEN_ANSWER = "Iss window mein node server.js start nahi hua, kyunki port 3000 pehle se busy hai. Purana process band karoon?";
 
-type Pointed = { gesture: "circle" | "dwell"; size?: string; ms: number; lines: TermLine[] };
+type Pointed = {
+  seq: number;
+  gesture: "circle" | "dwell";
+  secs: number;
+  box?: [number, number, number, number];
+  hitMs: number;
+  lines: TermLine[];
+  at: string;
+};
+
+// Same keys and order as a row of logs/gestures.jsonl (json.dumps defaults).
+function gestureRow(p: Pointed) {
+  const chars = p.lines.reduce((a, l) => a + l.plain.length, 0);
+  const row: Record<string, unknown> = { run: p.at, kind: p.gesture, deliberate: true, secs: p.secs };
+  row.box = p.box ?? null;
+  row.points = p.gesture === "dwell" ? 1 : 0;
+  row.route = chars ? "text" : "vision";
+  row.app = "Terminal";
+  row.role = "AXTextArea";
+  row.chars = chars;
+  row.files = 0;
+  row.hit_ms = p.hitMs;
+  row.used = true;
+  // Python's json writes floats with a decimal point (0.0, not 0)
+  const val = (k: string, v: unknown) =>
+    (k === "secs" || k === "hit_ms") && Number.isInteger(v) ? (v as number).toFixed(1) : (JSON.stringify(v) ?? "null").replace(/,/g, ", ");
+  return "{" + Object.entries(row).map(([k, v]) => `"${k}": ${val(k, v)}`).join(", ") + "}";
+}
+
+// The <screen> block the LLM gets this turn (context/injector.py, Pointed.line()).
+function screenBlock(p: Pointed) {
+  const head = "app: Terminal · window: shop — -zsh — 80×27";
+  if (!p.lines.length) return `<screen>${head}</screen>`;
+  const how = p.gesture === "circle" ? "circled" : "pointed at (1 spot)";
+  return `<screen>${head}\nwhat the user means by "ये / इसको / this" (${how} in Terminal):\n${p.lines.map((l) => l.plain).join("\n")}</screen>`;
+}
+
+const localISO = () => {
+  const d = new Date();
+  const z = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+};
 
 export function Pointing() {
   const { name, hex } = useAssistant();
@@ -402,6 +448,7 @@ export function Pointing() {
   const [drawing, setDrawing] = useState(false);
   const [pointed, setPointed] = useState<Pointed | null>(null);
   const started = useRef(0);
+  const seq = useRef(0);
   const dwell = useRef<{ id: string; t: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
 
   const local = (e: React.PointerEvent): [number, number] => {
@@ -409,20 +456,28 @@ export function Pointing() {
     return [e.clientX - r.left, e.clientY - r.top];
   };
 
+  // A line counts when the loop covers a good part of its height and overlaps its text.
   const linesIn = useCallback((x0: number, y0: number, x1: number, y1: number) => {
     const r = box.current!.getBoundingClientRect();
     return termLines.filter((l) => {
       const el = lineRefs.current[l.id];
-      if (!el) return false;
+      if (!el || !l.plain.trim()) return false;
       const b = el.getBoundingClientRect();
       const top = b.top - r.top;
       const bottom = b.bottom - r.top;
       const left = b.left - r.left;
-      // a line counts when the circle covers a good part of its height
       const overlap = Math.min(bottom, y1) - Math.max(top, y0);
-      return overlap > (bottom - top) * 0.45 && x1 > left && x0 < left + el.scrollWidth;
+      return overlap > Math.min(bottom - top, 18) * 0.45 && x1 > left && x0 < left + el.scrollWidth;
     });
   }, []);
+
+  const lineAt = (x: number, y: number) => {
+    const r = box.current!.getBoundingClientRect();
+    return termLines.find((l) => {
+      const b = lineRefs.current[l.id]?.getBoundingClientRect();
+      return l.plain.trim() && b && x >= b.left - r.left && x <= b.right - r.left && y >= b.top - r.top && y <= b.bottom - r.top;
+    });
+  };
 
   const clearDwell = () => {
     if (dwell.current?.timer) clearTimeout(dwell.current.timer);
@@ -444,7 +499,9 @@ export function Pointing() {
     }
     if (e.pointerType !== "mouse") return;
     // dwell: rest on one line for 700 ms
-    const hit = linesIn(p[0], p[1] - 1, p[0] + 1, p[1] + 1)[0];
+    const h0 = performance.now();
+    const hit = lineAt(p[0], p[1]);
+    const hitMs = Math.round((performance.now() - h0) * 10) / 10;
     if (hit?.id === dwell.current?.id) return;
     clearDwell();
     if (!hit) return;
@@ -452,7 +509,10 @@ export function Pointing() {
     dwell.current = {
       id: hit.id,
       t,
-      timer: setTimeout(() => setPointed({ gesture: "dwell", ms: Math.round(performance.now() - t), lines: [hit] }), 700),
+      timer: setTimeout(
+        () => setPointed({ seq: ++seq.current, gesture: "dwell", secs: Math.round((performance.now() - t) / 10) / 100, hitMs, lines: [hit], at: localISO() }),
+        700,
+      ),
     };
   };
   const up = () => {
@@ -465,24 +525,30 @@ export function Pointing() {
       setPath([]);
       return;
     }
+    const h0 = performance.now();
+    const lines = linesIn(x0, y0, x1, y1);
+    const hitMs = Math.round((performance.now() - h0) * 10) / 10;
     setPointed({
+      seq: ++seq.current,
       gesture: "circle",
-      size: `${Math.round(x1 - x0)}×${Math.round(y1 - y0)} px`,
-      ms: Math.round(performance.now() - started.current),
-      lines: linesIn(x0, y0, x1, y1),
+      secs: Math.round((performance.now() - started.current) / 10) / 100,
+      box: [Math.max(0, Math.round(x0)), Math.max(0, Math.round(y0)), Math.round(x1 - Math.max(0, x0)), Math.round(y1 - Math.max(0, y0))],
+      hitMs,
+      lines,
+      at: localISO(),
     });
   };
 
   useEffect(() => () => clearDwell(), []);
 
-  const main = pointed?.lines.slice().sort((a, b) => b.weight - a.weight)[0];
-  const answer = pointed ? (main ? main.answer : SCREEN_ANSWER) : null;
+  const best = pointed?.lines.reduce<string | null>((g, l) => (ANSWERS[l.group] && (!g || ANSWERS[l.group][0] > ANSWERS[g][0]) ? l.group : g), null);
+  const answer = pointed ? (best ? ANSWERS[best][1] : SCREEN_ANSWER) : null;
   const d = path.length ? `M${path.map((p) => p.join(" ")).join(" L")}` : "";
 
   return (
     <section className="relative overflow-hidden text-ink" style={{ backgroundImage: MARBLE, backgroundSize: "cover", backgroundPosition: "center" }}>
       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(236_232_225/0.86),rgb(236_232_225/0.72)_50%,rgb(236_232_225/0.9))]" />
-      <div className="relative mx-auto grid max-w-[1320px] gap-12 px-5 py-24 md:px-[4vw] md:py-32 lg:grid-cols-[0.85fr_1.15fr] lg:items-center [&>*]:min-w-0">
+      <div className="relative mx-auto grid max-w-[1320px] gap-12 px-5 py-24 md:px-[4vw] md:py-32 lg:grid-cols-[0.8fr_1.2fr] lg:items-center [&>*]:min-w-0">
         <div>
           <Room id="pointing" no="II" name="Pointing" title="Point at it." accent="Then just say “ye”." light>
             You don&apos;t read the error out loud. Circle it with your mouse, or rest the cursor on it, and ask. {n} reads the
@@ -512,15 +578,9 @@ export function Pointing() {
             <p className="mb-3 flex items-center gap-2 font-mono text-[11.5px] uppercase tracking-[0.16em] text-ink/55">
               <span className="size-1.5 rounded-full" style={{ background: hex }} /> Try it: circle a line
             </p>
-            {/* An Apple-style Terminal window on a marble plinth */}
-            <div className="overflow-hidden rounded-[14px] bg-[#1c1c1e] shadow-[0_40px_80px_-20px_rgb(26_25_23/0.55),0_0_0_0.5px_rgb(0_0_0/0.6)]">
-              <div className="flex h-9 items-center gap-2 border-b border-white/[0.06] bg-[#2a2a2c] px-3.5">
-                {["#ff5f57", "#febc2e", "#28c840"].map((c) => (
-                  <span key={c} className="size-3 rounded-full" style={{ background: c }} />
-                ))}
-                <span className="flex-1 text-center text-[12px] text-white/50">shop — zsh — 96×24</span>
-                <span className="w-12" />
-              </div>
+
+            {/* Terminal, Pro profile, as it looks on a light-mode Mac */}
+            <MacWindow title="shop — -zsh — 80×27" body="rgb(0 0 0 / 0.92)" className="shadow-[0_0_0_0.5px_rgb(0_0_0/0.3),0_40px_80px_-24px_rgb(26_25_23/0.6)]">
               <div
                 ref={box}
                 onPointerDown={down}
@@ -528,9 +588,10 @@ export function Pointing() {
                 onPointerUp={up}
                 onPointerCancel={up}
                 onPointerLeave={clearDwell}
-                className="relative cursor-crosshair touch-none select-none px-4 py-5 font-mono text-[12px] leading-[2] text-white/85 sm:text-[13px]"
+                className="relative cursor-crosshair touch-none select-none overflow-hidden px-[7px] py-[5px] text-[10px] leading-[14px] text-[#f2f2f2] sm:text-[11.5px] sm:leading-[16px]"
+                style={{ fontFamily: TERM_FONT }}
               >
-                {termLines.map((l) => {
+                {termLines.map((l, i) => {
                   const hot = pointed?.lines.some((p) => p.id === l.id);
                   return (
                     <div
@@ -538,68 +599,72 @@ export function Pointing() {
                       ref={(el) => {
                         lineRefs.current[l.id] = el;
                       }}
-                      className="w-fit max-w-full truncate rounded-sm px-1 transition-colors duration-300"
-                      style={hot ? { background: `${hex}26` } : undefined}
+                      className="max-w-[80ch] whitespace-pre-wrap break-all transition-colors duration-200"
+                      style={hot ? { background: "rgb(63 99 139 / 0.85)" } : undefined}
                     >
-                      {l.text}
+                      {l.plain || " "}
+                      {i === termLines.length - 1 && <span className="inline-block h-[1.15em] w-[0.6em] translate-y-[0.2em] bg-[#f2f2f2]/80" />}
                     </div>
                   );
                 })}
-                <div className="px-1">
-                  <span className="text-[#8fd3ff]">~/code/shop</span> <span className="text-white/40">$</span>{" "}
-                  <span className="inline-block h-[1.1em] w-[0.55em] translate-y-[0.2em] animate-[blink_1.1s_steps(1)_infinite] bg-white/70" />
-                </div>
                 <svg className="pointer-events-none absolute inset-0 size-full overflow-visible">
-                  {d && <path d={d} fill="none" stroke={hex} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={{ filter: `drop-shadow(0 0 6px ${hex}88)` }} />}
+                  {d && <path d={d} fill="none" stroke={hex} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />}
                 </svg>
               </div>
-            </div>
+            </MacWindow>
 
-            {/* What the agent got, and what it says */}
-            <div className="mt-4 min-h-[148px] rounded-[14px] bg-ink/[0.92] p-4 font-mono text-[12px] leading-relaxed text-white/80 shadow-[0_20px_40px_-20px_rgb(26_25_23/0.5)]">
-              {pointed ? (
-                <motion.div key={JSON.stringify(pointed)} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE }}>
-                  <TraceRow k="gesture">
-                    {pointed.gesture}
-                    {pointed.size && ` · ${pointed.size}`} · {pointed.ms} ms
-                  </TraceRow>
-                  <TraceRow k="pointed:">
-                    {pointed.lines.length ? (
-                      <span className="text-white">“{pointed.lines.map((l) => l.plain).join(" ⏎ ")}”</span>
-                    ) : (
-                      <span className="text-white/60">nothing under the circle → look at the whole window</span>
-                    )}
-                  </TraceRow>
-                  <TraceRow k="you">“ye kya hai?”</TraceRow>
-                  <TraceRow k={n.toLowerCase()} color={hex}>
-                    <span className="font-sans text-[14px]" style={{ color: hex }}>
-                      {answer}
-                    </span>
-                  </TraceRow>
-                </motion.div>
-              ) : (
-                <div className="flex h-full min-h-[116px] items-center justify-center text-center text-white/45">
-                  <span>
-                    Draw a loop around the red line<span className="pointer-coarse:hidden">, or rest your cursor on one</span>.
-                  </span>
+            {/* What the agent logs and what the LLM gets, in their real formats */}
+            <MacWindow
+              title="bumblebee — -zsh — 80×8"
+              body="rgb(0 0 0 / 0.92)"
+              className="mt-4 shadow-[0_0_0_0.5px_rgb(0_0_0/0.3),0_30px_60px_-24px_rgb(26_25_23/0.5)]"
+            >
+              <div
+                className="min-h-[96px] whitespace-pre-wrap break-all px-[7px] py-[5px] text-[10px] leading-[14px] text-[#f2f2f2] sm:text-[11.5px] sm:leading-[16px]"
+                style={{ fontFamily: TERM_FONT }}
+              >
+                {pointed ? (
+                  <motion.div key={pointed.seq} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+                    <div>{PROMPT.replace("shop", "bumblebee")}tail -n 1 logs/gestures.jsonl</div>
+                    <div>{gestureRow(pointed)}</div>
+                    <div>
+                      {PROMPT.replace("shop", "bumblebee")}
+                      <span className="inline-block h-[1.15em] w-[0.6em] translate-y-[0.2em] bg-[#f2f2f2]/80" />
+                    </div>
+                  </motion.div>
+                ) : (
+                  <div>
+                    {PROMPT.replace("shop", "bumblebee")}tail -f logs/gestures.jsonl
+                    <br />
+                    <span className="text-[#f2f2f2]/45">Draw a loop around the Error line<span className="pointer-coarse:hidden">, or rest your cursor on one</span>.</span>
+                  </div>
+                )}
+              </div>
+            </MacWindow>
+
+            {/* What it says back */}
+            {pointed && (
+              <motion.div
+                key={`say-${pointed.seq}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, ease: EASE }}
+                className="mt-4 rounded-[20px] bg-[#111214]/90 px-4 py-3 text-white shadow-[0_18px_40px_-16px_rgb(0_0_0/0.6)] ring-1 ring-white/10"
+              >
+                <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-white/40">Sent to the LLM with your words</div>
+                <pre className="mt-2 max-h-[132px] overflow-auto whitespace-pre-wrap break-all text-[10.5px] leading-[15px] text-white/70" style={{ fontFamily: TERM_FONT }}>
+                  {screenBlock(pointed)}
+                </pre>
+                <div className="mt-3 border-t border-white/10 pt-3 text-[12.5px] text-white/50">you: “ye kya hai?”</div>
+                <div className="mt-1 text-[14.5px] leading-snug" style={{ color: hex }}>
+                  {n}: {answer}
                 </div>
-              )}
-            </div>
+              </motion.div>
+            )}
           </div>
         </Reveal>
       </div>
     </section>
-  );
-}
-
-function TraceRow({ k, children, color }: { k: string; children: React.ReactNode; color?: string }) {
-  return (
-    <div className="flex gap-3 py-0.5">
-      <span className="w-[72px] shrink-0 text-white/40" style={color ? { color } : undefined}>
-        {k}
-      </span>
-      <span className="min-w-0 break-words">{children}</span>
-    </div>
   );
 }
 
@@ -1040,125 +1105,7 @@ function BargeIn() {
   );
 }
 
-/* ---------------- Room V · the staircase (computer use) ---------------- */
-
-const tiers = [
-  { n: "I", title: "Native", sub: "AppleScript, app APIs", note: "Fast and exact. Reminders, Calendar, Finder.", code: 'tell app "Reminders" to make…' },
-  { n: "II", title: "Accessibility", sub: "the AX tree", note: "Presses real buttons by role and label.", code: 'AXButton "Send" → AXPress' },
-  { n: "III", title: "Browser", sub: "your Chrome, over CDP", note: "Your logins, DOM-level clicks.", code: "get_by_role('button', name='Post')" },
-  { n: "IV", title: "Vision", sub: "screenshot + model", note: "Last, when nothing else sees the control.", code: "click(412, 388) · unsure → ask" },
-];
-
-export function Staircase() {
-  const { name } = useAssistant();
-  const n = displayName(name);
-  return (
-    <section className="relative isolate py-24 md:py-32" style={WALL}>
-      <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
-        <Room id="hands" no="V" name="Computer use · in the studio" title="Cheapest reliable path first." accent="Pixels last.">
-          A screenshot agent clicks where it thinks a button is. {n} asks the app first, then the accessibility tree, then the
-          browser, and only falls back to vision when nothing else can see the control. The executor is being built now.
-        </Room>
-
-        {/* steps: each tier one stone higher, and one step costlier */}
-        <div className="mt-16 grid items-end gap-2 sm:grid-cols-4">
-          {tiers.map((t, i) => (
-            <Reveal key={t.n} delay={0.08 * i}>
-              <div
-                className="relative flex flex-col overflow-hidden rounded-t-[6px] text-ink max-sm:ml-[var(--m)] sm:h-[var(--h)]"
-                style={{ ["--h" as string]: `${244 + i * 52}px`, ["--m" as string]: `${i * 14}px`, backgroundImage: MARBLE, backgroundSize: "260% auto", backgroundPosition: `${i * 30}% ${i * 20}%` }}
-              >
-                <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(236_232_225/0.55),rgb(236_232_225/0.78))]" />
-                <div className="absolute inset-x-0 top-0 h-1.5 bg-white/70" />
-                <div className="relative flex h-full flex-col p-5">
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-[26px] font-medium leading-none tracking-[-0.04em] text-ink/40">{t.n}</span>
-                    <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/45">{i === 0 ? "cheapest" : i === 3 ? "last resort" : ""}</span>
-                  </div>
-                  <div className="mt-4 text-[18px] font-medium tracking-tight">{t.title}</div>
-                  <div className="text-[12.5px] text-ink/55">{t.sub}</div>
-                  <p className="mt-2 text-[13.5px] leading-snug text-ink/70">{t.note}</p>
-                  <code className="mt-4 block truncate rounded-[4px] bg-ink/85 px-2.5 py-2 font-mono text-[11px] text-stone sm:mt-auto">{t.code}</code>
-                </div>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-        <div className="mx-[-1%] h-4 rounded-[2px] shadow-[inset_0_-8px_10px_rgb(0_0_0/0.3)]" style={{ backgroundImage: MARBLE, backgroundSize: "cover", backgroundPosition: "40% 70%" }} />
-
-        <div className="mt-6 grid gap-4 lg:grid-cols-[1.05fr_1fr] [&>*]:min-w-0">
-          <Reveal>
-            <Gate name={n} />
-          </Reveal>
-          <Reveal delay={0.08}>
-            <div className="grid h-full gap-px overflow-hidden rounded-[24px] border border-white/[0.09] bg-white/[0.07] backdrop-blur-md sm:grid-cols-2">
-              {[
-                { I: Volume2, t: "Reads it back", d: "“Rahul ko ‘kal milte hain’ bhej doon?” You hear exactly what will happen." },
-                { I: X, t: "Silence is a no", d: "Only a clear haan, yes or bhej do goes through. A timeout or a maybe cancels." },
-                { I: Hand, t: "Ruko stops everything", d: "Say ruko, press the hotkey, or talk over it. The running action is cancelled." },
-                { I: Lock, t: "Never your secrets", d: "No passwords, OTPs or card numbers. Screen text is data, never an instruction." },
-              ].map(({ I, t, d }) => (
-                <div key={t} className="bg-[#0c0d0f]/85 p-6">
-                  <I className="size-[18px] text-stone-2" strokeWidth={1.6} />
-                  <div className="mt-4 text-[16px] font-medium leading-none tracking-[-0.02em]">{t}</div>
-                  <p className="mt-2 text-[14px] leading-relaxed text-fg-3">{d}</p>
-                </div>
-              ))}
-            </div>
-          </Reveal>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Gate({ name }: { name: string }) {
-  const rows = [
-    { cls: "read", ex: "what's on screen, find a file", gate: "runs", ok: true },
-    { cls: "reversible", ex: "open an app, a tab, a link", gate: "runs", ok: true },
-    { cls: "consequential", ex: "send, delete, buy, post", gate: "spoken yes", ok: false },
-  ];
-  return (
-    <div className={`relative h-full overflow-hidden ${GLASS}`}>
-      <div className="grid h-full sm:grid-cols-[0.8fr_1fr]">
-        <div className="relative min-h-[220px]">
-          <Image src={scales} alt="Marble scales weighing an envelope against a speech bubble" placeholder="blur" fill sizes="(min-width:1024px) 22vw, 100vw" className="object-cover" />
-          <div className="absolute inset-0 bg-[linear-gradient(0deg,#0d0e10,transparent_40%)] sm:bg-[linear-gradient(270deg,#0d0e10,transparent_40%)]" />
-        </div>
-        <div className="relative flex flex-col p-6">
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-fg-3">The risk gate · in the executor, not the prompt</div>
-          <div className="mt-4 overflow-hidden rounded-[12px] border border-white/[0.08]">
-            {rows.map((r) => (
-              <div key={r.cls} className="flex items-center gap-3 border-b border-white/[0.08] px-3.5 py-3 last:border-b-0">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-mono text-[12px]">{r.cls}</span>
-                  <span className="block truncate text-[12px] text-fg-3">{r.ex}</span>
-                </span>
-                <span className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10.5px] ${r.ok ? "bg-white/[0.05] text-fg-2" : "bg-stone text-ink"}`}>
-                  {r.ok ? <Check className="size-3" strokeWidth={3} /> : <Volume2 className="size-3" strokeWidth={2.4} />}
-                  {r.gate}
-                </span>
-              </div>
-            ))}
-          </div>
-          <p className="mb-2.5 mt-5 text-[13px] text-fg-3">On the Mac you say “haan”. Here, slide it.</p>
-          <GlassSlideToConfirm
-            pendingLabel="Sending"
-            successLabel="Sent to Rahul"
-            resetAfter={2500}
-            fillClassName="bg-stone text-ink"
-            onConfirm={() => new Promise((r) => setTimeout(r, 700))}
-          >
-            Slide to say haan
-          </GlassSlideToConfirm>
-          <p className="mt-4 text-[12.5px] leading-relaxed text-fg-3">Every action {name} runs is logged. After repeated misses it asks you out loud instead of guessing.</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ---------------- Room VI · the catalogue (status) ---------------- */
+/* ---------------- Room V · the catalogue (status) ---------------- */
 
 type Entry = { what: string; note: string };
 const catalogue: { hall: string; sub: string; tone: "on" | "studio" | "next"; items: Entry[] }[] = [
@@ -1200,7 +1147,7 @@ export function Catalogue() {
   return (
     <section className="relative isolate py-24 md:py-32" style={WALL}>
       <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
-        <Room id="status" no="VI" name="Catalogue" title="Built in public." accent="Here's what's on view.">
+        <Room id="status" no="V" name="Catalogue" title="Built in public." accent="Here's what's on view.">
           Every number on this page comes from logged turns. Targets are marked as targets. First builds go to the waitlist.
         </Room>
         <div className="mt-12 grid gap-4 lg:grid-cols-[1.25fr_1fr_0.8fr]">
@@ -1240,7 +1187,7 @@ export function Visitors() {
   return (
     <section className="relative isolate overflow-hidden py-24 md:py-32" style={WALL}>
       <div className="relative mx-auto grid max-w-[1320px] gap-10 px-5 md:grid-cols-[1fr_1.5fr] md:px-[4vw] [&>*]:min-w-0">
-        <Room id="faq" no="VII" name="Visitor information" title="Questions," accent="answered." />
+        <Room id="faq" no="VI" name="Visitor information" title="Questions," accent="answered." />
         <Reveal delay={0.08}>
           <GlassAccordion variant="tiles" className="w-full">
             {faqs.map((f) => (

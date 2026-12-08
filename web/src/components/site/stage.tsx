@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Calendar, Folder, Globe, Mail, MessageSquare, StickyNote, SquareTerminal } from "lucide-react";
+import { ArrowUp, BatteryFull, Search, SlidersHorizontal, SquarePen, Wifi } from "lucide-react";
+import texture from "@/assets/marble/texture.jpg";
+import { AppleLogo, Dock, MacWindow, NODE_EADDRINUSE, SYSTEM_FONT, TERM_FONT, TrafficLights } from "./mac";
 import { displayName, useAssistant } from "../assistant-provider";
 
 /*
@@ -101,16 +103,16 @@ const waypoints: [number, number, number][] = [
   [0, 900, 470],
   [4400, 132, 230],
   [5500, 330, 428],
-  [7950, 628, 428],
+  [7950, 652, 430],
   [11000, 860, 300],
-  [12100, 610, 381],
+  [12100, 690, 247],
   [19500, 900, 470],
 ];
 const clicks = [5300, 6300, 10200];
 
 // Chat geometry (stage px) so waypoints line up with what's drawn.
 const CHAT = { x: 60, y: 64, w: 620, h: 400 };
-const TERM = { x: 470, y: 236, w: 560, h: 280 };
+const TERM = { x: 455, y: 150, w: 600, h: 404 };
 const MESSAGE = "Kal 11 baje milte hain.";
 
 // ---------- clock ----------
@@ -142,6 +144,19 @@ function useLoopClock(ref: React.RefObject<HTMLElement | null>) {
   return t;
 }
 
+// md breakpoint, read without a hydration mismatch (the server assumes wide).
+function useWide() {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia("(min-width: 768px)");
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => window.matchMedia("(min-width: 768px)").matches,
+    () => true,
+  );
+}
+
 function useFitScale(ref: React.RefObject<HTMLElement | null>) {
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
@@ -169,6 +184,7 @@ export function Stage() {
   const fit = useRef<HTMLDivElement>(null);
   const t = useLoopClock(outer);
   const scale = useFitScale(fit);
+  const wide = useWide();
 
   const scene = t < 11800 ? 0 : 1;
   const [, mode, modeLabel] = latest(modes, t);
@@ -191,28 +207,30 @@ export function Stage() {
           aria-hidden
         >
           <Wallpaper />
-          <MenuBar wake={wake} hex={hex} active={mode !== "idle"} />
+          <MenuBar wake={wake} hex={hex} active={mode !== "idle"} scene={scene} />
           <NotesWindow />
           <ChatWindow t={t} front={scene === 0} />
           <TerminalWindow t={t} front={scene === 1} hex={hex} />
-          <Dock />
+          <div className="absolute inset-x-0 bottom-[6px] z-10 flex justify-center">
+            <Dock running={["finder", "messages", "notes", "terminal"]} />
+          </div>
           {clicks.map((c) => (t >= c && t < c + 600 ? <Ripple key={c} at={waypointAt(c)} hex={hex} /> : null))}
           <AgentCursor x={cx} y={cy} hex={hex} name={wake} />
         </div>
 
         {/* The island floats over the desktop in real pixels, so its text stays readable at any stage scale. */}
-        <div
-          className="absolute inset-x-0 z-40 hidden justify-center transition-opacity duration-500 md:flex"
-          style={{ bottom: 76 * scale, opacity: fading ? 0 : 1 }}
-          aria-hidden
-        >
+        {wide && (
+          <div className="absolute inset-x-0 z-40 flex justify-center transition-opacity duration-500" style={{ bottom: 76 * scale, opacity: fading ? 0 : 1 }} aria-hidden>
+            <Island t={t} scene={scene} mode={mode} label={modeLabel} wake={wake} hex={hex} />
+          </div>
+        )}
+      </div>
+      {/* On phones the desktop is too small to cover, so the island sits under it. One island only: a hidden twin breaks layout animation. */}
+      {!wide && (
+        <div className="mt-3 flex justify-center" aria-hidden>
           <Island t={t} scene={scene} mode={mode} label={modeLabel} wake={wake} hex={hex} />
         </div>
-      </div>
-      {/* On phones the desktop is too small to cover, so the island sits under it. */}
-      <div className="mt-3 flex justify-center md:hidden" aria-hidden>
-        <Island t={t} scene={scene} mode={mode} label={modeLabel} wake={wake} hex={hex} />
-      </div>
+      )}
     </div>
   );
 }
@@ -222,127 +240,156 @@ function waypointAt(time: number) {
   return { x, y };
 }
 
-// ---------- desktop pieces ----------
+// ---------- desktop pieces: real macOS ----------
 
 function Wallpaper() {
+  // White Carrara as the desktop picture, the same stone as the site.
+  return <div className="absolute inset-0" style={{ backgroundImage: `url(${texture.src})`, backgroundSize: "cover", backgroundPosition: "40% 50%" }} />;
+}
+
+const MENUS: Record<0 | 1, [string, string[]]> = {
+  0: ["Messages", ["File", "Edit", "View", "Conversations", "Window", "Help"]],
+  1: ["Terminal", ["Shell", "Edit", "View", "Window", "Help"]],
+};
+
+function MenuBar({ wake, hex, active, scene }: { wake: string; hex: string; active: boolean; scene: 0 | 1 }) {
+  const [app, menus] = MENUS[scene];
   return (
     <div
-      className="absolute inset-0"
-      style={{
-        background:
-          "radial-gradient(60% 70% at 20% 20%, #f6efe4 0%, transparent 60%), radial-gradient(50% 60% at 85% 80%, #e3dccf 0%, transparent 60%), linear-gradient(160deg, #efe8dc, #e2dacc)",
-      }}
-    />
-  );
-}
-
-function MenuBar({ wake, hex, active }: { wake: string; hex: string; active: boolean }) {
-  return (
-    <div className="absolute inset-x-0 top-0 flex h-[26px] items-center justify-between bg-white/45 px-4 text-[12px] text-[#2b2b2b] backdrop-blur">
-      <div className="flex items-center gap-4">
-        <span className="font-semibold"></span>
-        <span className="font-semibold">Chat</span>
-        <span>File</span>
-        <span>Edit</span>
-        <span>View</span>
+      className="absolute inset-x-0 top-0 z-20 flex h-[24px] items-center justify-between bg-white/50 px-[14px] text-[13px] text-[#1d1d1f] backdrop-blur-xl"
+      style={{ fontFamily: SYSTEM_FONT }}
+    >
+      <div className="flex items-center gap-[18px]">
+        <AppleLogo size={14} />
+        <span className="font-bold">{app}</span>
+        {menus.map((m) => (
+          <span key={m}>{m}</span>
+        ))}
       </div>
-      <div className="flex items-center gap-3">
-        <span className="flex items-center gap-1.5 rounded-full bg-black/5 px-2 py-[1px]">
-          <span className="size-[7px] rounded-full" style={{ background: active ? hex : "#9b9b9b", boxShadow: active ? `0 0 0 2px ${hex}40` : undefined }} />
-          <span className="max-w-[120px] truncate font-medium">{wake}</span>
+      <div className="flex items-center gap-[14px]">
+        <span className="flex items-center gap-1.5 rounded-[5px] px-1.5 py-[1px]" style={{ background: active ? "rgb(0 0 0 / 0.07)" : undefined }}>
+          <span className="size-[7px] rounded-full" style={{ background: active ? hex : "#9b9b9b", boxShadow: active ? `0 0 0 2px ${hex}55` : undefined }} />
+          <span className="max-w-[110px] truncate font-medium">{wake}</span>
         </span>
-        <span>Sat 9:41</span>
+        <BatteryFull size={17} strokeWidth={1.6} />
+        <Wifi size={15} strokeWidth={2} />
+        <Search size={13} strokeWidth={2.2} />
+        <SlidersHorizontal size={14} strokeWidth={2} />
+        <span className="tabular-nums">Sat 7 Dec&nbsp;&nbsp;9:41</span>
       </div>
-    </div>
-  );
-}
-
-function WindowChrome({ title, dark = false }: { title: string; dark?: boolean }) {
-  return (
-    <div className={`flex h-[34px] shrink-0 items-center gap-2 border-b px-3 ${dark ? "border-white/5" : "border-black/[0.06]"}`}>
-      <span className="size-[11px] rounded-full bg-[#ff5f57]" />
-      <span className="size-[11px] rounded-full bg-[#febc2e]" />
-      <span className="size-[11px] rounded-full bg-[#28c840]" />
-      <span className={`ml-2 text-[12px] font-medium ${dark ? "text-white/50" : "text-black/50"}`}>{title}</span>
     </div>
   );
 }
 
 function NotesWindow() {
   return (
-    <div className="absolute flex flex-col overflow-hidden rounded-[10px] bg-[#fbfaf7] shadow-[0_18px_50px_-18px_rgb(0_0_0/0.35)] ring-1 ring-black/5" style={{ left: 760, top: 60, width: 290, height: 150 }}>
-      <WindowChrome title="Notes" />
-      <div className="px-4 py-3 text-[12px] text-[#3a3a3a]">
-        <div className="mb-2 text-[14px] font-semibold">Saturday</div>
+    <MacWindow title="Notes" body="#fffdf7" className="absolute" style={{ left: 760, top: 60, width: 290, height: 150 }}>
+      <div className="px-4 py-3 text-[12.5px] text-[#1d1d1f]">
+        <div className="mb-1.5 text-[15px] font-bold">Saturday</div>
         {["Rahul se milna", "Fix the dev server", "Mummy ko call"].map((x, i) => (
           <div key={x} className="flex items-center gap-2 py-[2px]">
-            <span className={`size-[11px] rounded-full border ${i === 0 ? "border-[#2f80ed] bg-[#2f80ed]" : "border-black/25"}`} />
-            <span className={i === 0 ? "text-black/40 line-through" : ""}>{x}</span>
+            <span className={`grid size-[13px] place-items-center rounded-full border ${i === 0 ? "border-[#e5a50a] bg-[#e5a50a]" : "border-black/25"}`}>
+              {i === 0 && <span className="text-[8px] font-bold leading-none text-white">✓</span>}
+            </span>
+            <span className={i === 0 ? "text-black/40" : ""}>{x}</span>
           </div>
         ))}
       </div>
-    </div>
+    </MacWindow>
   );
 }
 
+const PEOPLE = [
+  { n: "Ananya", init: "A", last: "Deploy is live on staging.", time: "9:05" },
+  { n: "Rahul", init: "R", last: "Kal mil sakte hain? Kitne baje free hai?", time: "Yesterday" },
+  { n: "Kabir", init: "K", last: "Bhai PR dekh liya?", time: "Yesterday" },
+  { n: "Mummy", init: "M", last: "Khana kha liya?", time: "Thursday" },
+];
+
+// Messages, laid out so the cursor's waypoints land on Rahul's row and the field.
 function ChatWindow({ t, front }: { t: number; front: boolean }) {
   const inDm = t >= 5300;
-  const composerFocused = t >= 6300 && t < 10200;
-  const typedChars = t < 6400 ? 0 : Math.min(MESSAGE.length, Math.floor((t - 6400) / 55));
+  const focused = t >= 6300 && t < 10200;
+  const typed = t < 6400 ? 0 : Math.min(MESSAGE.length, Math.floor((t - 6400) / 55));
   const sent = t >= 10200;
-  const composer = sent ? "" : MESSAGE.slice(0, typedChars);
-  const hoverSend = t >= 8600 && t < 10200;
-
-  const row = (label: string, active: boolean, top: number) => (
-    <div
-      className={`absolute inset-x-2 flex h-[26px] items-center rounded-md px-2 text-[13px] ${active ? "bg-[#2f6fed] text-white" : "text-[#3a3a3a]"}`}
-      style={{ top }}
-    >
-      {label}
-    </div>
-  );
-
+  const draft = sent ? "" : MESSAGE.slice(0, typed);
+  const who = inDm ? PEOPLE[1] : PEOPLE[0];
   return (
     <div
-      className="absolute flex flex-col overflow-hidden rounded-[10px] bg-white shadow-[0_24px_60px_-20px_rgb(0_0_0/0.4)] ring-1 ring-black/5"
-      style={{ left: CHAT.x, top: CHAT.y, width: CHAT.w, height: CHAT.h, zIndex: front ? 3 : 2 }}
+      className="absolute flex overflow-hidden rounded-[10px] bg-white shadow-[0_0_0_0.5px_rgb(0_0_0/0.22),0_18px_48px_-8px_rgb(0_0_0/0.32)]"
+      style={{ left: CHAT.x, top: CHAT.y, width: CHAT.w, height: CHAT.h, zIndex: front ? 3 : 2, fontFamily: SYSTEM_FONT }}
     >
-      <WindowChrome title="Chat" />
-      <div className="flex min-h-0 flex-1">
-        <div className="relative w-[170px] shrink-0 border-r border-black/[0.06] bg-[#f6f6f4]">
-          <div className="absolute left-4 top-[14px] text-[11px] font-semibold uppercase tracking-wide text-black/35">Channels</div>
-          {row("# general", !inDm, 34)}
-          {row("# launch", false, 60)}
-          <div className="absolute left-4 top-[98px] text-[11px] font-semibold uppercase tracking-wide text-black/35">Direct</div>
-          {row("Rahul", inDm, 120)}
-          {row("Ananya", false, 146)}
-          {row("Kabir", false, 172)}
+      {/* sidebar */}
+      <div className="relative w-[210px] shrink-0 border-r border-black/[0.08] bg-[#f2f1f6]">
+        <div className="absolute left-[9px] top-[9px]">
+          <TrafficLights />
         </div>
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          <div className="flex h-[44px] shrink-0 items-center border-b border-black/[0.06] px-4 text-[14px] font-semibold text-[#1f1f1f]">
-            {inDm ? "Rahul" : "# general"}
-          </div>
-          <div className="flex-1 space-y-3 px-4 py-3 text-[13px] text-[#2b2b2b]">
-            {inDm ? (
-              <>
-                <Msg who="Rahul" color="#e8833a" text="Kal mil sakte hain? Kitne baje free hai?" time="Fri 8:12 PM" />
-                {sent && <Msg who="You" color="#2f6fed" text={MESSAGE} time="9:41 AM" fresh />}
-              </>
-            ) : (
-              <>
-                <Msg who="Ananya" color="#7c5cff" text="Deploy is live on staging." time="9:02 AM" />
-                <Msg who="Kabir" color="#18a058" text="Nice, checking it now." time="9:05 AM" />
-              </>
+        <SquarePen size={15} strokeWidth={1.7} className="absolute right-[12px] top-[7px] text-black/50" />
+        <div className="absolute inset-x-[10px] top-[42px] flex h-[26px] items-center gap-1.5 rounded-[7px] bg-black/[0.06] px-2 text-[12.5px] text-black/40">
+          <Search size={12} strokeWidth={2.2} /> Search
+        </div>
+        {PEOPLE.map((p, i) => {
+          const on = p.n === who.n;
+          return (
+            <div
+              key={p.n}
+              className={`absolute inset-x-[8px] flex h-[52px] items-center gap-2.5 rounded-[8px] px-2 ${on ? "bg-[#0a84ff] text-white" : "text-[#1d1d1f]"}`}
+              style={{ top: 80 + i * 56 }}
+            >
+              <span className="grid size-[36px] shrink-0 place-items-center rounded-full bg-[linear-gradient(180deg,#a8adb9,#868b97)] text-[15px] font-medium text-white">{p.init}</span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-1">
+                  <span className="text-[13px] font-semibold">{p.n}</span>
+                  <span className={`text-[11px] ${on ? "text-white/80" : "text-black/40"}`}>{p.time}</span>
+                </span>
+                <span className={`block truncate text-[12px] ${on ? "text-white/85" : "text-black/45"}`}>{p.last}</span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {/* conversation */}
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="flex h-[52px] shrink-0 items-center justify-center gap-2 border-b border-black/[0.07] text-[13px] text-[#1d1d1f]">
+          <span className="text-black/40">To:</span>
+          <span className="font-medium">{who.n}</span>
+        </div>
+        <div className="flex flex-1 flex-col gap-1.5 px-4 pt-4 text-[13px]">
+          <div className="mb-1 text-center text-[10.5px] text-black/40">{inDm ? "Yesterday 8:12 PM" : "Today 9:02 AM"}</div>
+          {inDm ? (
+            <>
+              <Bubble text="Kal mil sakte hain? Kitne baje free hai?" />
+              {sent && (
+                <>
+                  <div className="mt-2 text-center text-[10.5px] text-black/40">Today 9:41 AM</div>
+                  <Bubble text={MESSAGE} me fresh />
+                  <div className="text-right text-[10.5px] text-black/40">Delivered</div>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <Bubble text="Deploy is live on staging." />
+              <Bubble text="Nice, checking it now." me />
+            </>
+          )}
+        </div>
+        {/* field: Return (or the arrow) sends */}
+        <div className="absolute inset-x-[14px] bottom-[16px] flex items-center gap-2">
+          <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-black/[0.06] text-[16px] leading-none text-black/50">+</span>
+          <div
+            className="flex h-[32px] min-w-0 flex-1 items-center rounded-full border px-3 text-[13px]"
+            style={{ borderColor: focused ? "rgb(10 132 255 / 0.6)" : "rgb(0 0 0 / 0.14)", boxShadow: focused ? "0 0 0 3px rgb(10 132 255 / 0.18)" : undefined }}
+          >
+            <span className="min-w-0 flex-1 truncate text-[#1d1d1f]">
+              {draft || <span className="text-black/35">iMessage</span>}
+              {focused && <span className="ml-[1px] inline-block h-[14px] w-[1.5px] translate-y-[2px] animate-blink bg-[#0a84ff]" />}
+            </span>
+            {draft && (
+              <span className="-mr-2 grid size-[24px] place-items-center rounded-full bg-[#0a84ff] text-white">
+                <ArrowUp size={14} strokeWidth={2.6} />
+              </span>
             )}
-          </div>
-          <div className="absolute inset-x-[14px] bottom-[14px] flex h-[44px] items-center gap-2 rounded-lg border px-3 text-[13px]" style={{ borderColor: composerFocused ? "#2f6fed" : "rgb(0 0 0 / 0.12)" }}>
-            <span className="min-w-0 flex-1 truncate text-[#1f1f1f]">
-              {composer || <span className="text-black/35">{inDm ? "Message Rahul" : "Message #general"}</span>}
-              {composerFocused && <span className="ml-[1px] inline-block h-[14px] w-[1.5px] translate-y-[2px] animate-blink bg-[#1f1f1f]" />}
-            </span>
-            <span className={`rounded-md px-3 py-1 text-[12px] font-semibold text-white transition ${hoverSend ? "bg-[#1f5ad6]" : "bg-[#2f6fed]"} ${composer ? "opacity-100" : "opacity-40"}`}>
-              Send
-            </span>
           </div>
         </div>
       </div>
@@ -350,68 +397,45 @@ function ChatWindow({ t, front }: { t: number; front: boolean }) {
   );
 }
 
-function Msg({ who, color, text, time, fresh }: { who: string; color: string; text: string; time: string; fresh?: boolean }) {
+function Bubble({ text, me, fresh }: { text: string; me?: boolean; fresh?: boolean }) {
   return (
-    <motion.div className="flex gap-2.5" initial={fresh ? { opacity: 0, y: 6 } : false} animate={{ opacity: 1, y: 0 }}>
-      <span className="grid size-[28px] shrink-0 place-items-center rounded-md text-[12px] font-bold text-white" style={{ background: color }}>
-        {who[0]}
-      </span>
-      <div>
-        <div className="text-[12px]">
-          <span className="font-semibold text-[#1f1f1f]">{who}</span> <span className="text-black/40">{time}</span>
-        </div>
-        <div>{text}</div>
-      </div>
+    <motion.div
+      className={`max-w-[72%] rounded-[17px] px-3 py-[6px] leading-snug ${me ? "self-end bg-[#0a84ff] text-white" : "self-start bg-[#e9e9eb] text-[#1d1d1f]"}`}
+      initial={fresh ? { opacity: 0, y: 8, scale: 0.96 } : false}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+    >
+      {text}
     </motion.div>
   );
 }
 
+// Terminal, Pro profile: black glass body under the light title bar of a light-mode Mac.
+const TERM_ROWS = 26;
 function TerminalWindow({ t, front, hex }: { t: number; front: boolean; hex: string }) {
   const selected = t >= 13600 && t < 19800;
-  const lines: [string, string?][] = [
-    ["~/code/shop $ npm run dev", "#d6d6d6"],
-    ["> shop@0.1.0 dev", "#8a8a8a"],
-    ["> next dev", "#8a8a8a"],
-    [""],
-    ["⨯ Error: listen EADDRINUSE: address already in use :::3000", "#ff6b6b"],
-    ["    at Server.setupListenHandle [as _listen2] (node:net:1908:16)", "#8a8a8a"],
-    ["    at listenInCluster (node:net:1965:12)", "#8a8a8a"],
-    ["~/code/shop $ ", "#d6d6d6"],
-  ];
+  const lines = NODE_EADDRINUSE.slice(-TERM_ROWS);
   return (
-    <div
-      className="absolute flex flex-col overflow-hidden rounded-[10px] bg-[#18191c] shadow-[0_24px_60px_-20px_rgb(0_0_0/0.55)] ring-1 ring-black/40 transition-[transform] duration-500"
+    <MacWindow
+      title="shop — -zsh — 80×24"
+      body="rgb(0 0 0 / 0.9)"
+      className="absolute transition-transform duration-500"
       style={{ left: TERM.x, top: TERM.y, width: TERM.w, height: TERM.h, zIndex: front ? 4 : 1, transform: front ? "translateY(0)" : "translateY(6px)" }}
     >
-      <WindowChrome title="Terminal — shop" dark />
-      <div className="px-[14px] pt-[14px] font-mono text-[12.5px] leading-[20px]">
-        {lines.map(([s, c], i) => (
-          <div key={i} className="relative whitespace-pre" style={{ color: c }}>
-            {i === 4 && (
+      <div className="px-[6px] pt-[6px] text-[11px] leading-[14px] text-[#f2f2f2]" style={{ fontFamily: TERM_FONT }}>
+        {lines.map((l, i) => (
+          <div key={i} className="relative whitespace-pre">
+            {l.g === "err" && (
               <span
-                className="absolute -inset-x-1 inset-y-0 rounded-sm transition-opacity duration-300"
-                style={{ background: `${hex}33`, outline: `1px solid ${hex}88`, opacity: selected ? 1 : 0 }}
+                className="absolute -inset-x-[2px] inset-y-0 transition-opacity duration-300"
+                style={{ background: `${hex}40`, boxShadow: `inset 0 0 0 1px ${hex}aa`, opacity: selected ? 1 : 0 }}
               />
             )}
-            <span className="relative">{s || " "}</span>
-            {i === lines.length - 1 && <span className="inline-block h-[14px] w-[7px] translate-y-[2px] animate-blink bg-[#d6d6d6]" />}
+            <span className="relative">{l.t || " "}</span>
+            {i === lines.length - 1 && <span className="relative inline-block h-[13px] w-[7px] translate-y-[2px] bg-[#f2f2f2]/80" />}
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-function Dock() {
-  const icons = [MessageSquare, SquareTerminal, StickyNote, Globe, Mail, Calendar, Folder];
-  return (
-    <div className="absolute bottom-[12px] left-1/2 z-10 flex -translate-x-1/2 gap-2 rounded-[16px] bg-white/45 p-[6px] ring-1 ring-white/60 backdrop-blur-md">
-      {icons.map((I, i) => (
-        <span key={i} className="grid size-[40px] place-items-center rounded-[10px] bg-white/80 text-[#3a3a3a] shadow-sm">
-          <I size={19} strokeWidth={1.6} />
-        </span>
-      ))}
-    </div>
+    </MacWindow>
   );
 }
 
