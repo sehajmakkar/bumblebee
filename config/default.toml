@@ -55,9 +55,9 @@ tail_secs = 1.0           # keep filtering this long after the bot stops (late S
 
 [agent]                   # Day 7: the executor (concept 15, D-033)
 enabled = true
-# Consequential tools (trash, send…) only log what they would do. Evals always run dry;
-# set false only for a live test you've agreed to (CLAUDE.md safety rules)
-dry_run = true
+# true = consequential tools (trash, send…) only log what they would do. Evals always run
+# dry. Live since Dec 8 15:40 with the user's OK (D-034): trash is recoverable (Put Back)
+dry_run = false
 confirm_secs = 20.0      # a parked action expires: silence or a late "haan" does nothing
 max_steps = 6            # tool calls per user turn, then ask the human
 
