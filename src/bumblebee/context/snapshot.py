@@ -135,13 +135,17 @@ def capture_rect(
     x: float, y: float, w: float, h: float, max_px: int = 1024, quality: float = 0.8
 ) -> bytes | None:
     """What's visible in a screen rectangle (global points), e.g. a circled region."""
-    img = Quartz.CGWindowListCreateImage(
+    return _jpeg(grab_rect(x, y, w, h), max_px, quality)
+
+
+def grab_rect(x: float, y: float, w: float, h: float):
+    """CGImage of what's on screen in a rectangle (global points; pixels are ×2 on Retina)."""
+    return Quartz.CGWindowListCreateImage(
         Quartz.CGRectMake(x, y, w, h),
         Quartz.kCGWindowListOptionOnScreenOnly,
         Quartz.kCGNullWindowID,
         Quartz.kCGWindowImageDefault,
     )
-    return _jpeg(img, max_px, quality)
 
 
 def _jpeg(img, max_px: int, quality: float) -> bytes | None:

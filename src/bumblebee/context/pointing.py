@@ -2,7 +2,8 @@
 
     PointerTracker (thread, 30 Hz, last 10 s of the mouse)
         → read_gesture(): circle (heading turns ≥ 300°) or dwells (≤ 10 px for ≥ 300 ms)
-        → point_at(): AX hit-test → text lines, file URLs, or the element's text
+        → point_at(): AX hit-test → file URLs, native text lines, else the pixels read by
+          on-device OCR (C-026: AX frames aren't pixel truth), else AX text by frame
         → the `pointed:` line at the top of the <screen> block; a circle also gives vision a crop
 
 Look-back starts 1.5 s before speech: people point just before or while they speak. A cursor
@@ -20,6 +21,7 @@ from urllib.parse import unquote, urlparse
 import ApplicationServices as AX
 import Quartz
 
+from bumblebee.context import ocr
 from bumblebee.context.snapshot import (
     _TEXT_ROLES,
     WALK_NODES,
@@ -42,6 +44,7 @@ CIRCLE_DEG, CIRCLE_MIN_PX = 300.0, 30.0
 MAX_TARGET_CHARS = 600
 TEXT_SECS = 0.08  # budget for finding text under a gesture (web/Electron)
 POINT_BOX = (160, 10)  # half-width, half-height around a dwell point: its line, roughly
+OCR_PAD = 4  # points around the box for OCR: glyphs cut by the loop's edge still read
 
 
 class PointerTracker:
@@ -65,6 +68,11 @@ class PointerTracker:
         self._stop.set()
 
     def _run(self):
+        if self._wake:  # load the OCR model now, not on the first circle (≈ 100–200 ms)
+            try:
+                ocr.warm_up()
+            except Exception:
+                pass
         n = 0
         while not self._stop.is_set():
             p = self._read()
@@ -97,14 +105,14 @@ def _wake_under(x: float, y: float):
 
 @dataclass
 class Gesture:
-    kind: str  # "circle" | "dwell" | "rest" | "none"
+    kind: str  # "circle" | "dwell" | "rest" | "none" | "selection" (set by the injector)
     points: list = field(default_factory=list)  # [(x, y)] dwell centres, oldest first
     box: tuple | None = None  # circle bbox (x, y, w, h) in global points
     secs: float = 0.0  # longest dwell, or the circle's duration
 
     @property
     def deliberate(self) -> bool:
-        return self.kind in ("circle", "dwell")
+        return self.kind in ("circle", "dwell", "selection")
 
 
 def _thin(pts: list[tuple[float, float]], min_px: float = 3.0) -> list[tuple[float, float]]:
@@ -216,6 +224,7 @@ class Pointed:
     text: str = ""  # the lines or element text under the gesture (redacted)
     files: list = field(default_factory=list)  # file paths under dwell points
     ms: float = 0.0
+    source: str = ""  # lines (native API) | ocr (pixels) | frames (AX by frame) | selection
 
     def line(self) -> str:
         """The block line. Empty when nothing useful was found."""
@@ -224,6 +233,7 @@ class Pointed:
             "circle": "circled",
             "dwell": f"pointed at ({len(g.points)} spot{'s' if len(g.points) > 1 else ''})",
             "rest": "the mouse rests on",
+            "selection": "selected",
         }.get(g.kind, "")
         if not how or not (self.text or self.files):
             return ""
@@ -361,8 +371,40 @@ def _text_near(el, box) -> str:
     return ""
 
 
+def _trim_middle(text: str, n: int) -> str:
+    """At most n chars of whole lines around the middle: the gesture's centre, not its top
+    (C-026: keeping the top dropped the circled function and kept the one above)."""
+    if len(text) <= n:
+        return text
+    lines = text.split("\n")
+    mid = len(lines) // 2
+    a, b, total = mid, mid + 1, len(lines[mid])
+    while True:
+        grew = False
+        if a > 0 and total + len(lines[a - 1]) + 1 <= n:
+            a -= 1
+            total += len(lines[a]) + 1
+            grew = True
+        if b < len(lines) and total + len(lines[b]) + 1 <= n:
+            total += len(lines[b]) + 1
+            b += 1
+            grew = True
+        if not grew:
+            return "\n".join(lines[a:b])[:n]
+
+
+def _devanagari_share(text: str) -> float:
+    letters = [c for c in text if c.isalpha()]
+    return sum("\u0900" <= c <= "\u097f" for c in letters) / len(letters) if letters else 0.0
+
+
+def _read_pixels(box) -> str:
+    x, y, w, h = box
+    return "\n".join(ocr.read_rect(x - OCR_PAD, y - OCR_PAD, w + 2 * OCR_PAD, h + 2 * OCR_PAD))
+
+
 def point_at(g: Gesture) -> Pointed:
-    """Blocking AX reads (≈ 1–20 ms): call from a thread."""
+    """Blocking AX reads + OCR (≈ 5–100 ms): call from a thread."""
     t0 = time.perf_counter()
     out = Pointed(g)
     if g.kind == "none":
@@ -377,33 +419,42 @@ def point_at(g: Gesture) -> Pointed:
     out.app = win.get("kCGWindowOwnerName", "") if win else ""
     texts = []
     for sx, sy in spots:
-        el = _element_at(system, sx, sy)
-        if el is None:
-            continue
-        out.role = out.role or _str(el, "AXRole")
-        path = _file(el) if g.kind != "circle" else ""
-        if path:
-            if path not in out.files:
-                out.files.append(path)
-            continue
-        # Native text views: the line API. Chromium/Electron answer it with index 0 and no
-        # text instead of an error (C-025), so only a non-empty result counts.
-        if g.kind == "circle":  # lines from the box's top edge to its bottom edge
-            top, bottom = _index_at(el, x + w / 2, y + 2), _index_at(el, x + w / 2, y + h - 2)
-            found = _lines(el, top, bottom) if top is not None and bottom is not None else ""
-        else:
-            i = _index_at(el, sx, sy)
-            found = _lines(el, i, i) if i is not None else ""
-        if found.strip():
-            texts.append(found)
-            continue
         if g.kind == "circle":
             box = g.box
         else:
             bw, bh = POINT_BOX
             box = (sx - bw, sy - bh, 2 * bw, 2 * bh)
-        texts.append(_text_near(el, box))
+        el = _element_at(system, sx, sy)
+        if el is not None:
+            out.role = out.role or _str(el, "AXRole")
+            path = _file(el) if g.kind != "circle" else ""
+            if path:
+                if path not in out.files:
+                    out.files.append(path)
+                continue
+            # 1. Native text views: the exact lines. Chromium/Electron answer the line API
+            # with index 0 and no text instead of an error (C-025): only text counts.
+            if g.kind == "circle":
+                top, bottom = _index_at(el, x + w / 2, y + 2), _index_at(el, x + w / 2, y + h - 2)
+                found = _lines(el, top, bottom) if top is not None and bottom is not None else ""
+            else:
+                i = _index_at(el, sx, sy)
+                found = _lines(el, i, i) if i is not None else ""
+            if found.strip():
+                texts.append(found)
+                out.source = out.source or "lines"
+                continue
+        # 2. The pixels inside the gesture (C-026: AX frames can sit far from the drawn
+        # text). 3. AX text by frame: no OCR text, or Devanagari, which OCR can't read.
+        seen = _read_pixels(box)
+        framed = _text_near(el, box) if el is not None else ""
+        if framed and (not seen.strip() or _devanagari_share(framed) > 0.3):
+            texts.append(framed)
+            out.source = out.source or "frames"
+        elif seen.strip():
+            texts.append(seen)
+            out.source = out.source or "ocr"
     text = "\n".join(t for t in texts if t)
-    out.text = redact(text)[:MAX_TARGET_CHARS]
+    out.text = redact(_trim_middle(text, MAX_TARGET_CHARS))
     out.ms = (time.perf_counter() - t0) * 1000
     return out
