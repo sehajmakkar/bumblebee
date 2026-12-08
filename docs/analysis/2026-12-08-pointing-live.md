@@ -115,3 +115,42 @@ So there are two causes: the cap trims from the wrong end, and AX frames aren't 
 | Log `source`, `lines` | in `gestures.jsonl` |
 
 220 tests pass. Not yet verified live: circling in the Claude code pane, and selecting then asking.
+
+## Live run 14:51: OCR circles and selection, verified
+
+**Setup:** same stack (Sarvam · Groq qwen · Cartesia · VPIO), Claude app with `pointing.py` open in the code pane; circles, dwells and selections, 13 turns.
+
+**Latency:**
+
+| Stage | p50 ms | p95 ms | max ms |
+|---|---|---|---|
+| endpointing wait | 200 | 200 | 200 |
+| transcription | 175 | 363 | 397 |
+| turn detection | 127 | 156 | 156 |
+| LLM inference | 255 | 488 | 636 |
+| sentence aggregation | 60 | 184 | 214 |
+| speech synthesis | 96 | 135 | 147 |
+| **TOTAL** | **968** | **1168** | 1186 |
+
+Smart Turn stalls 0/13 · resumed < 1.5 s after the turn ended 3/13 (all merged into one turn, 0 after the bot spoke). The `turn detection` p50 of 127 ms isn't Smart Turn: it's the pointing wait (below). Without it: **p50 845 / p95 1036 ms**.
+
+**Pointing (`gestures.jsonl`, 12 gestures, 8 routed):**
+
+| Source | Delivered | Notes |
+|---|---|---|
+| Circle, OCR | 1/2 | `find_loop` circled → 7 lines, 138 chars, `source: "ocr"`, 124 ms. Answer named `find_loop` correctly (C-026 fix works live). OCR noise (`ptsla`, `sums[al`) didn't hurt |
+| Selection | 2/2 + 1 late | "pid", "AXUIElementCreateSystemWide", `_devanagari_share`: each answered right, 0 ms |
+| Dwell / rest | 0/5 | all hit the 150 ms cap |
+
+**Problems:**
+1. **Pointing over its cap (C-027):** 6/8 routed gestures timed out, each adding ≈ 150 ms to the reply and returning nothing. The first circle was one of them, so the bot answered from nearby text of a web page ("Claude बनाम Deepgram") and the user barged in. Cause: OCR per spot, started at turn end. Isolated OCR: 33 ms per dwell line, 49–61 ms per circle; live circle 124 ms; dwell 3–4 spots ≈ 130 ms. Before OCR: 3–14 ms.
+2. **Selection made while talking (C-028):** the snapshot is taken at speech start, so a selection made while saying "ये" shows up a turn late. The user had to say "ये जो मैंने select किया हुआ है अब".
+3. **Answer quality:** "इसका क्या use है?" about `find_loop` got a generic "handwriting या signature verification" before the user asked "इस file के context में"; one Marathi word ("किती"). 0 romanised replies, 0 Groq 429.
+
+### Applied (same evening)
+| Fix | Check |
+|---|---|
+| Start pointing at the VAD stop, reuse it at turn end if the gesture is the same (C-027) | test: a 120 ms read fits the 150 ms cap only when started early; a changed gesture is read again. Fails on the old code. 221 tests pass |
+| C-028 | logged, fix deferred (user's call): re-read the selection at the VAD stop |
+
+Not yet verified live: the early start (expect `turn detection` back to ≈ 5 ms and dwells delivering text).

@@ -28,7 +28,19 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
-### C-026 · Circling a function got an answer about the one above it (Day 7) ✅ fixed, live re-test pending
+### C-028 · A selection made while talking wasn't "ये" until the next turn (Day 7) 🟡 open
+- **Symptom:** the user selected a new function and asked "और जैसे ये function है ये"; the bot answered about the *previous* selection. Only after "नहीं नहीं, ये जो मैंने select किया हुआ है अब" did it pick up the new one.
+- **Root cause (from the log):** the AX snapshot, selection included, is taken when you *start* speaking (14:54:09.2), so it's off the critical path. The user selected while saying "ये", after the snapshot. The turn saw the old selection (not fresh → only context), and the next turn saw the new one as fresh.
+- **Fix (planned):** re-read only `AXSelectedText` of the focused element when the VAD hears you stop (≈ 2–5 ms, the same early start as C-027), and use that for the fresh-selection check.
+- **Lesson:** "prefetch at speech start" assumes the world is frozen while the user talks. With deictic speech it isn't: people point, select and circle *while* saying "ये", so the read has to happen at the end of speech, not the start.
+
+### C-027 · OCR pointing ran over its 150 ms cap and slowed 7/13 replies (Day 7) ✅ fixed, live re-test pending
+- **Symptom:** in the 14:51 run, 6 of 8 routed gestures logged "pointing hit-test over 150 ms: skipped", and those turns showed ≈ 155 ms of "turn detection" in the latency breakdown. V2V p50 went from 856 to 968 ms; without that wait it's 845 ms.
+- **Root cause:** D-032 added OCR to every pointed spot, and the read still started when the transcript landed, on the critical path. Isolated, OCR takes 33 ms for a dwell line and 49–61 ms for a circle, but a dwell has 3–4 spots (≈ 130 ms), and live, with the voice pipeline busy, one circle took 124 ms. Before OCR, hits took 3–14 ms.
+- **Fix:** start the pointing read when the VAD hears you stop (`VADUserStoppedSpeakingFrame`), ≈ 300–600 ms before the STT final arrives; at turn end, reuse it if the gesture is the same (kind, box, points), otherwise read again. Test: a 120 ms read finishes under the 150 ms cap only when it starts early, and a gesture that changed after the pause is read again (fails on the old code).
+- **Lesson:** adding a stage that's 50 ms in isolation can still cost 150 ms in the loop: it multiplies (one read per spot) and it's slower under load. Anything that depends only on what happened *before* the user stopped talking should start the moment they stop.
+
+### C-026 · Circling a function got an answer about the one above it (Day 7) ✅ fixed, verified live 14:51
 - **Symptom:** after C-025, circles delivered text, but the bot explained the function *above* the circled one; the user corrected it three times ("ये वाला कह रहा हूँ मैं, ये वाला").
 - **Root cause (two):** (1) frame-overlap collection gathered about twice the circled area (≥ 17 lines for a ≈ 9-line box), and the 600-char cap kept the *top* of it: 7/7 targets were cut at exactly 600, losing the bottom, which is often the function actually circled. (2) AX frames aren't pixel truth everywhere. Drawn over a window capture, the Claude app's main UI matches exactly, but its embedded, scaled browser preview reports frames ≈ 1.5× larger and ≈ 250 pt lower than the drawn text, and one target came back in non-reading order.
 - **Fix:** the circled crop is read with on-device OCR (Apple Vision, accurate: 53–77 ms warm, warmed at start); the AX line API stays for native text views; AX text by frame only when OCR finds nothing or the text is Devanagari; over-long targets are trimmed around their centre; `gestures.jsonl` logs each target's `source` and `lines` (D-032). Tests: rendered code reads back exact (bar whitespace); pixels beat misaligned frames; centre trim.
