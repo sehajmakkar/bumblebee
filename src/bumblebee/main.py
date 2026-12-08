@@ -148,16 +148,16 @@ def build_task(cfg: dict) -> PipelineWorker:
         ]
     # Turn STOP: Smart Turn v3 (audio model) + Hinglish transcript check (hinglish_turn.py)
     # Day 7: the executor (concept 15, D-033): tools the LLM may call, gated by risk class
-    a = cfg.get("agent", {})
+    ag = cfg.get("agent", {})
     executor = None
-    if a.get("enabled", False):
+    if ag.get("enabled", False):
         executor = Executor(
             default_tools(),
             ROOT / "logs" / "actions.jsonl",
             RUN_ID,
-            dry_run=a.get("dry_run", True),
-            confirm_secs=a.get("confirm_secs", 20.0),
-            max_steps=a.get("max_steps", 6),
+            dry_run=ag.get("dry_run", True),
+            confirm_secs=ag.get("confirm_secs", 20.0),
+            max_steps=ag.get("max_steps", 6),
         )
         executor.register(llm)
     context = LLMContext()  # tools are attached per turn by ConfirmGate (command words only)
