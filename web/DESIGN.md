@@ -21,7 +21,7 @@ YC companies found through the YC directory (searches: "computer use agent", "vo
 We take structure and ideas only. No copy, logos or assets from any of them.
 
 ## Look: a museum (Dec 8)
-The hero's marble sculpture sets the theme for the whole page. **The site is a museum:** the hero is the entrance and each section is a numbered room (Room I–VI). Old marble hangs on the walls, and the new voice features are drawn live over it in the visitor's cursor colour.
+The hero's marble sculpture sets the theme for the whole page. **The site is a museum:** the hero is the entrance and each section is a numbered room (Room I–V). Old marble hangs on the walls, and the new voice features are drawn live over it in the visitor's cursor colour.
 - **Wall:** black marble (Nero Marquina, `assets/marble/texture-dark.jpg`, the white texture inverted with ffmpeg) under a 45% graphite wash, `background-attachment: fixed`, so every dark room is one continuous wall. Panels on it are dark glass (`GLASS`). No hue in backgrounds.
 - **Stone:** Carrara texture (`assets/marble/texture.jpg`) for columns, tablets, steps and slabs, washed with ivory `#ece8e1` so text stays readable. Ink `#1a1917` on stone.
 - **Exhibit labels:** every piece carries an ivory plaque (`Plaque`): No., serif title, one line, one measured number. Small pieces get a one-line plaque whose sentence slides up on hover.
@@ -48,9 +48,8 @@ Mac-native controls come from the Liquid Glass UI kit (liquidglass.onemorethink.
    **Code blocks are real, never styled to look like code.** The Terminal shows Node v20's actual output for `node server.js` on a busy port (captured locally, `NODE_EADDRINUSE` in `mac.tsx`), in SF Mono at Terminal's line height, and circled lines take Terminal's selection blue. The second window runs `tail -n 1 logs/gestures.jsonl` and prints the gesture as the agent logs it (same keys, order and `json.dumps` spacing as `context/injector.py`). The card under it shows the `<screen>` block the LLM gets, in the format of `Pointed.line()`, then the spoken reply.
 4. **Room III · Architecture:** one turn, frame by frame. A waterfall of the six p50 stages (bars filled with stone), your last word on the left and the agent's first audio on the right, a playhead and a ms clock that replay the turn 4× slower than real. Three side cards off the critical path (screen context 82 ms, vision 0.62 s, pointing 30 Hz).
 5. **Room IV · Listening:** two live replays on dark glass. *Endpointing:* the caption types in, the waveform lights up, a plain silence timer "cuts you off" at the first pause while the agent shows "hold" on both pauses and "end of turn · 204 ms" (VAD 200 + Smart Turn 4) at the end; cut-offs 13% → 6%. *Barge-in:* the agent's waveform plays in the cursor colour, your "ruko" comes in, and its audio goes flat at the flush line, 5 ms after VAD; 11/11.
-6. **Room V · Catalogue:** On view / In the studio / Next acquisition. (The computer-use staircase room was removed on Dec 8; it comes back once the executor is built.)
-7. **Room VI · Visitor information:** FAQ on glass tiles.
-8. **Exit:** the column hall, “{name}, shuru karein?” in serif italic, waitlist form above the robot at the end of the hall.
+6. **Room V · Visitor information:** FAQ on glass tiles. (The computer-use staircase and the Catalogue room were removed on Dec 8; the staircase comes back once the executor is built.)
+7. **Exit:** the column hall, “{name}, shuru karein?” in serif italic, waitlist form above the robot at the end of the hall.
 
 ## Honesty rules
 - Only measured numbers: V2V p50 0.64 s / p95 0.84 s (Dec 4, 10 turns, M4, wired earphones); cut-offs 13% → 6% (Dec 6); screen snapshot 82 ms warm, vision 0.62 s warm, pointing 13/14 gestures detected in the first live test (Dec 8, re-test pending); barge-in 5 ms VAD→silence (5/5); 11/11 interruptions stopped the bot; latency split p50: VAD silence 200, STT 185, turn 4, LLM first token 142, first sentence 36, TTS first byte 81 ms.

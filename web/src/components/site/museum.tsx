@@ -1105,89 +1105,13 @@ function BargeIn() {
   );
 }
 
-/* ---------------- Room V · the catalogue (status) ---------------- */
-
-type Entry = { what: string; note: string };
-const catalogue: { hall: string; sub: string; tone: "on" | "studio" | "next"; items: Entry[] }[] = [
-  {
-    hall: "On view",
-    sub: "works today",
-    tone: "on",
-    items: [
-      { what: "Streaming voice loop", note: `p50 ${measured.v2vP50}, p95 ${measured.v2vP95}` },
-      { what: "Barge-in", note: `${measured.bargeIn} to silence · ${measured.interruptions} stopped` },
-      { what: "Echo cancellation", note: "Apple VPIO voice processing" },
-      { what: "Hinglish endpointing", note: `cut-offs ${exhibits.cutoffs.value}` },
-      { what: "Screen context", note: `${exhibits.snapshot.value} snapshot, off the critical path` },
-      { what: "Vision on ask", note: `${exhibits.vision.value} warm, window under your pointer` },
-    ],
-  },
-  {
-    hall: "In the studio",
-    sub: "being built",
-    tone: "studio",
-    items: [
-      { what: "Pointing", note: `${exhibits.pointing.value} gestures detected, text fix landed, re-test pending` },
-      { what: "100-command STT benchmark", note: "Sarvam vs Deepgram vs Whisper" },
-      { what: "Executor + risk gate", note: "native → AX → browser → vision" },
-    ],
-  },
-  {
-    hall: "Next acquisition",
-    sub: "planned",
-    tone: "next",
-    items: [
-      { what: "Six computer-use tasks", note: "each with an eval, ≥ 8/10 runs" },
-      { what: "Wake word", note: "its name, hands-free" },
-    ],
-  },
-];
-
-export function Catalogue() {
-  return (
-    <section className="relative isolate py-24 md:py-32" style={WALL}>
-      <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
-        <Room id="status" no="V" name="Catalogue" title="Built in public." accent="Here's what's on view.">
-          Every number on this page comes from logged turns. Targets are marked as targets. First builds go to the waitlist.
-        </Room>
-        <div className="mt-12 grid gap-4 lg:grid-cols-[1.25fr_1fr_0.8fr]">
-          {catalogue.map((c, i) => (
-            <Reveal key={c.hall} delay={0.08 * i}>
-              <div
-                className={`h-full rounded-[22px] p-6 ${c.tone === "on" ? "text-ink" : c.tone === "studio" ? GLASS : "border border-dashed border-white/15 bg-black/25 backdrop-blur-sm"}`}
-                style={c.tone === "on" ? { backgroundImage: `linear-gradient(rgb(236 232 225/0.84),rgb(236 232 225/0.84)),${MARBLE}`, backgroundSize: "cover" } : undefined}
-              >
-                <div className="flex items-baseline justify-between">
-                  <span className="text-[22px] font-medium leading-none tracking-[-0.035em]">{c.hall}</span>
-                  <span className={`font-mono text-[10.5px] uppercase tracking-[0.18em] ${c.tone === "on" ? "text-ink/50" : "text-fg-3"}`}>{c.sub}</span>
-                </div>
-                <ol className="mt-5">
-                  {c.items.map((it, j) => (
-                    <li key={it.what} className={`flex gap-4 border-t py-3 ${c.tone === "on" ? "border-ink/15" : "border-white/[0.08]"}`}>
-                      <span className={`w-6 shrink-0 font-mono text-[11px] ${c.tone === "on" ? "text-ink/40" : "text-fg-3"}`}>{String(j + 1).padStart(2, "0")}</span>
-                      <span className="min-w-0">
-                        <span className="block text-[15px]">{it.what}</span>
-                        <span className={`block text-[13px] ${c.tone === "on" ? "text-ink/60" : "text-fg-3"}`}>{it.note}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /* ---------------- Visitor information (FAQ) ---------------- */
 
 export function Visitors() {
   return (
     <section className="relative isolate overflow-hidden py-24 md:py-32" style={WALL}>
       <div className="relative mx-auto grid max-w-[1320px] gap-10 px-5 md:grid-cols-[1fr_1.5fr] md:px-[4vw] [&>*]:min-w-0">
-        <Room id="faq" no="VI" name="Visitor information" title="Questions," accent="answered." />
+        <Room id="faq" no="V" name="Visitor information" title="Questions," accent="answered." />
         <Reveal delay={0.08}>
           <GlassAccordion variant="tiles" className="w-full">
             {faqs.map((f) => (
