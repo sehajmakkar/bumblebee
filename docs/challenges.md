@@ -28,6 +28,18 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-035 · "Delete this screenshot" waited 5.5 s for vision (Day 8) 🟡 open
+- **Symptom:** "मैंने ना एक screenshot select कर रखा है। इसको delete कर दें" got the "एक सेकंड, देखता हूँ" filler and a readback 5.5 s after speech end.
+- **Root cause:** the router treats "screenshot" as a pixel word, so the turn went to vision (4.5 s: Groq vision 429 → Gemini). Here "screenshot" names a *file*, and the trash tool reads Finder's selection itself; no pixels are needed.
+- **Fix (planned):** drop "screenshot" from the vision words, or skip vision when the turn is a file command.
+- **Lesson:** a keyword router can't tell a noun about the screen from a noun about a file. Check every new tool's commands against the router's trigger words.
+
+### C-034 · Tools doubled the 429s: Cerebras answered half the turns, in broken Hindi (Day 8) 🟡 open
+- **Symptom:** 01:50 run: 8 × Groq 429 (ITPM) in 5 minutes; Cerebras served 12 of 26 LLM requests. 3 of its 6 spoken talk replies had broken vowel signs ("दखेंत ह", "हऐ"), and Cerebras turns were 300–1500 ms slower.
+- **Root cause:** Groq's free tier allows ≈ 7k input tokens a minute. Since D-033 every request carries ≈ 550 tokens of tool schemas on top of the persona, 16 history messages and up to 2.5k characters of screen text, so 2 requests a minute fit and a normal chat makes 5–10. Requests cancelled when the user keeps talking (4 of 26) still count.
+- **Fix (open):** a paid Groq tier, or a token diet (shorter persona, fewer history messages, a screen-text cap). Undecided.
+- **Lesson:** every feature that adds to the prompt spends the same per-minute budget. Track input tokens per request next to latency.
+
 ### C-033 · "हाँ।" was not a yes (Day 8) ✅ fixed
 - **Symptom:** found by a unit test, not live: `is_yes("हाँ।")` returned False.
 - **Root cause:** the word regex took the whole Devanagari block (U+0900–U+097F), which includes the danda "।" (U+0964). Sarvam ends most sentences with "।", so "हाँ।" was one word that isn't "हाँ". It passed live only when the yes also had a phrase ("डाल दो"). A bare "हाँ।" to a readback would have been read as no: safe (fail-closed) but annoying.
