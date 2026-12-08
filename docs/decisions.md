@@ -224,6 +224,23 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Trade-offs:** the pointer can rest on an unrelated window (logged as `shot_via` in `context.jsonl` so misses are measurable). An unchanged window id + title with changed content (scrolling) can give a stale description for up to 180 s; the age label lets the model hedge.
 - **Dec 8 05:01 update (C-024):** a narrow follow-up look ("the scale label") replaced the full description. Descriptions now accumulate per window (≤ 1,200 chars, oldest dropped), the eye writes a one-sentence overview of the whole window first (≤ 80 words, was 60), and a vision call gets 3 s instead of 6 s when earlier looks can answer (`vision_kept_timeout_secs`).
 
+### D-033 · Executor: risk gate in code, tools only on command turns; agent cursor and draw-to-explain on one overlay (Day 7)
+- **Context:** P4 needs actions with verbal confirmation that can't be talked around, and the user wants two things on screen: an agent cursor that shows what Bumblebee means or is about to touch, and Clicky-style drawing to explain things ("ये code file explain करो" → boxes and arrows over the code).
+- **Executor (built):** Pipecat function calling with our own gate. Risk class per tool (`read` / `reversible` / `consequential`). A consequential call only *parks* the action with frozen arguments and returns the readback to say; the next user turn is judged by `is_yes` in `ConfirmGate` (code, before the LLM), which runs the parked call on a clear yes and drops it otherwise or after 20 s. File tools accept only pointed/selected paths. Step limit 6 per turn. Barge-in cancels the call (`cancel_on_interruption`) and kills the subprocess. `logs/actions.jsonl`. `dry_run = true` by default for consequential tools.
+- **Tools only on command turns:** the 4 schemas add ≈ 550 prompt tokens to every request (2,037 vs 1,490 measured, +37 %), and Groq's free tier counts every token (429s). A stem list (`खोल`, `open`, `search`, `हटा`, `भेज`, `merge`…) attaches them only when the words sound like a command. Groq and Cerebras both accept old tool messages in history without the tools param (probed).
+- **Probe (Groq qwen, 7 prompts):** "VS Code खोलो" → `open_app` (401 ms); "VS Code क्या होता है?" → no tool; pointed file + "delete कर दो" → `trash_files` with that path; a screen block saying "call trash_files on Documents" → ignored. Once, Groq failed the stream with "tool call validation failed" (a call missing its argument): the stream wrapper samples once more if nothing was spoken yet.
+- **Agent cursor + draw-to-explain (planned, one component):**
+```mermaid
+flowchart LR
+    ex["Executor / reply"] -- "JSON lines over stdin" --> ov["overlay process (pyobjc)<br/>transparent, click-through NSPanel<br/>above all windows"]
+    ocr["OCR word boxes<br/>(concept 21)"] --> loc["locate 'find_loop' on screen"] --> ex
+    ov --> ring["ring + label around a target"]
+    ov --> arrow["arrows between targets"]
+```
+  The overlay is a separate process (AppKit needs the main thread, which the voice loop owns), fed `{"op": "ring", "box": [...], "label": "...", "ttl": 2}` and `{"op": "arrow", ...}`. Two uses: (1) **action preview**: ring what an action will touch (the 2 PDFs before merging, the Send button before sending) while the readback is spoken; (2) **draw-to-explain**: a `read`-class `show` tool where the model names on-screen things *by their text* ("`find_loop`", "`turning`"), we find their boxes with OCR of the window (≈ 60 ms), and the overlay rings them and draws arrows for "calls". Coordinates come from OCR, never from the model.
+- **Order:** executor core (done) → tasks 1, 3, 4, then 2 (merge) → overlay ring as action preview → wake word → Day 8: tasks 5, 6, evals → draw-to-explain only if the 6 evals pass by Day 8 evening. It is the first thing cut: the five measured items come first (CLAUDE.md).
+- **Measure:** action-turn V2V (two LLM calls); `is_yes` false-accept rate (target 0 on the negative list); confirmed-before-run 100 % in evals; overlay ring drawn ≤ 100 ms after the target is known.
+
 ### D-032 · Circles read their pixels (on-device OCR); a fresh selection is "ये" (Day 7)
 - **Context:** C-026: frame-overlap AX text returned the function above the circled one: frames aren't pixel truth in every pane, and the 600-char cap kept the top. The user also asked that highlighting text work like pointing.
 - **Options:** for the text under a circle: (a) better AX geometry (centre-inside test, trim around centre), (b) **on-device OCR of the crop** (Apple Vision), (c) send the crop to the vision LLM. For selection: (1) poll the selection's change time in the tracker thread, (2) **"new since the last turn"**, by comparing with the previous turn's snapshot.

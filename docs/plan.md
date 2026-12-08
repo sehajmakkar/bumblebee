@@ -80,7 +80,8 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 **Done when:** 6 tasks each succeed ≥ 8/10 eval runs, 100% of consequential actions are verbally confirmed (tested), ask-the-human works, the kill switch works, and every action is logged.
 
 - [ ] **Day 7 · Dec 8**: *Concepts:* tool calling + agent loops (observe → act → verify), risk gating, wake word / keyword spotting (FAR/FRR)
-  - [ ] Executor: risk classes, verbal-confirm gate, kill switch, `logs/actions.jsonl`
+  - [x] Executor (D-033): risk classes, verbal-confirm gate in code (`ConfirmGate`, `is_yes`), kill switch on barge-in, `logs/actions.jsonl`, tools only on command turns. Tools: `open_app`, `open_url`, `web_search`, `trash_files` (dry run). Live test pending
+  - [ ] Agent cursor: overlay process, ring around the target as the action preview (D-033)
   - [ ] Tier 1 native/AppleScript tasks 1, 3, 4. Tier 2 AX typing/clicking
   - [ ] File tools (D-028): merge PDFs, zip, move (reversible, no confirm), trash (consequential, confirm). They accept **only files you pointed at or selected**; any other path is refused
   - [ ] Wake word "bumblebee" (built-in Porcupine keyword, a few hours): always-on listener → starts a session. Hotkey stays as a fallback. Measure false accepts over 1 hour of normal use and the miss rate over 20 tries
@@ -104,7 +105,7 @@ Rule: each day ends with something you can **demo or measure**. When a day slips
 - [ ] Revise concept notes as interview prep
 
 ## Stretch (only if a day finishes early)
-- Bot pointing: a transparent overlay draws a ring around what Bumblebee means ("ये वाला button")
+- Draw-to-explain (D-033): a `show` tool; the model names on-screen things by text, OCR finds them, the overlay rings them and draws arrows ("ये code file explain करो")
 - Vision click tier (screenshot → grounding → click)
 - TTS naturalness blind A/B
 - Simple long-term memory (session summaries in SQLite)
