@@ -12,7 +12,6 @@
 
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
-  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
 
   /* Marble: the gallery wall, the stone and its veins. */
   --color-wall: #161617;

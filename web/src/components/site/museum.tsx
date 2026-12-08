@@ -5,7 +5,7 @@
 // features drawn live over it (waveforms, a pointer circle, a scan line).
 
 import Image, { type StaticImageData } from "next/image";
-import { motion, useInView, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Check, Hand, Lock, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -23,14 +23,24 @@ import handStop from "@/assets/marble/hand-stop.jpg";
 import robotLook from "@/assets/marble/robot-look.jpg";
 import scales from "@/assets/marble/scales.jpg";
 import texture from "@/assets/marble/texture.jpg";
+import textureDark from "@/assets/marble/texture-dark.jpg";
 import thinker from "@/assets/marble/thinker.jpg";
 import { displayName, useAssistant } from "../assistant-provider";
 import { Logo } from "./hero";
-import { Wallpaper } from "./wallpaper";
 import { WaitlistForm } from "./waitlist-form";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 const MARBLE = `url(${texture.src})`;
+// Black marble (Nero Marquina) for the dark rooms. Fixed, so every dark room is
+// one continuous wall you scroll past.
+const WALL: React.CSSProperties = {
+  backgroundImage: `linear-gradient(rgb(10 11 13 / 0.45), rgb(10 11 13 / 0.45)), url(${textureDark.src})`,
+  backgroundSize: "cover",
+  backgroundPosition: "center",
+  backgroundAttachment: "fixed",
+};
+// A pane of glass over the black marble.
+const GLASS = "rounded-[24px] border border-white/[0.09] bg-[#0d0e10]/70 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-md";
 
 /* ---------------- shared pieces ---------------- */
 
@@ -49,8 +59,8 @@ function Reveal({ children, className, delay = 0 }: { children: React.ReactNode;
   );
 }
 
-// "Room III" + a title whose second half is serif italic: Apple sans for the
-// product, the old museum voice for the accent.
+// "Room III" + a two-tone title like the hero: the first half bright, the
+// second half dimmed (white/50 on dark, ink/40 on stone).
 function Room({
   id,
   no,
@@ -78,7 +88,7 @@ function Room({
         </p>
         <h2 className={`mt-5 max-w-4xl text-[clamp(34px,4.6vw,64px)] font-medium leading-[1.02] tracking-[-0.04em] ${light ? "text-ink" : ""}`}>
           {title}{" "}
-          <span className={`font-serif text-[1.08em] font-normal italic tracking-[-0.01em] ${light ? "text-ink/55" : "text-stone-2/70"}`}>
+          <span className={light ? "text-ink/40" : "text-white/50"}>
             {accent}
           </span>
         </h2>
@@ -106,7 +116,7 @@ function Plaque({ no, title, line, stat, statNote, isNew, compact, className = "
       <div className={`w-fit max-w-full rounded-[3px] bg-stone px-3 py-2 text-ink shadow-[0_1px_0_rgb(255_255_255/0.6)_inset,0_12px_30px_rgb(0_0_0/0.45)] ${className}`}>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 whitespace-nowrap">
           <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-ink/45 max-sm:hidden">No. {no}</span>
-          <span className="font-serif text-[17px] leading-none sm:text-[19px]">{title}</span>
+          <span className="text-[14px] font-semibold leading-none tracking-[-0.02em] sm:text-[15px]">{title}</span>
           {isNew && <span className="rounded-full bg-ink px-1.5 py-px font-mono text-[8.5px] uppercase tracking-[0.14em] text-stone">New</span>}
           {stat && <span className="font-mono text-[12.5px] tracking-tight sm:ml-auto sm:pl-1 sm:text-[13px]">{stat}</span>}
         </div>
@@ -126,7 +136,7 @@ function Plaque({ no, title, line, stat, statNote, isNew, compact, className = "
         <span>No. {no}</span>
         {isNew && <span className="rounded-full bg-ink px-1.5 py-px text-[9px] tracking-[0.14em] text-stone">New</span>}
       </div>
-      <div className="mt-1 font-serif text-[22px] leading-none">{title}</div>
+      <div className="mt-1.5 text-[18px] font-semibold leading-none tracking-[-0.03em]">{title}</div>
       <div className="mt-1 text-[12.5px] leading-snug text-ink/65 max-sm:hidden">{line}</div>
       {stat && (
         <div className="mt-2.5 flex items-baseline gap-2 border-t border-ink/15 pt-2">
@@ -200,7 +210,7 @@ const pieces: Piece[] = [
 
 export function Collection() {
   return (
-    <section className="relative py-24 md:py-32">
+    <section className="relative isolate py-24 md:py-32" style={WALL}>
       <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
         <Room id="collection" no="I" name="The collection" title="Six pieces of one agent." accent="All of them listening.">
           Each piece below is a part of {brand.name} that runs on a Mac today. Hover one to see it at work. The numbers come
@@ -276,7 +286,7 @@ function LiveLayer({ kind, on, hex }: { kind: Live; on: boolean; hex: string }) 
             className="w-[3px] rounded-full"
             style={{
               background: hex,
-              height: `${20 + 60 * Math.abs(Math.sin(i * 1.7))}%`,
+              height: `${Math.round(20 + 60 * Math.abs(Math.sin(i * 1.7)))}%`,
               animation: reduce ? undefined : `bar ${0.7 + (i % 5) * 0.13}s ease-in-out ${i * 0.05}s infinite alternate`,
               opacity: 1 - i * 0.04,
             }}
@@ -356,8 +366,8 @@ function Studio() {
           </span>
         </div>
         <div className="mt-auto">
-          <div className="font-serif text-[clamp(30px,3.2vw,46px)] leading-[0.95]">
-            Actions, <span className="italic text-ink/55">next.</span>
+          <div className="text-[clamp(28px,2.8vw,40px)] font-medium leading-[1] tracking-[-0.045em]">
+            Actions, <span className="text-ink/45">next.</span>
           </div>
           <p className="mt-3 max-w-md text-[14px] leading-relaxed text-ink/70">
             Open the app, find the file, merge the PDFs you pointed at, send the message once you&apos;ve said “haan”. Six
@@ -593,7 +603,52 @@ function TraceRow({ k, children, color }: { k: string; children: React.ReactNode
   );
 }
 
-/* ---------------- Room III · the temple (architecture) ---------------- */
+/* ---------------- Room III · one turn, frame by frame ---------------- */
+
+// One looping clock per live exhibit. Runs only while the exhibit is on screen.
+function useLoop(ref: React.RefObject<HTMLElement | null>, length: number, still: number) {
+  const reduce = useReducedMotion();
+  const [t, setT] = useState(still);
+  useEffect(() => {
+    if (reduce) {
+      setT(still);
+      return;
+    }
+    let visible = false;
+    let elapsed = 0;
+    let last = performance.now();
+    let shown = 0;
+    let raf = 0;
+    const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting), { threshold: 0.25 });
+    if (ref.current) io.observe(ref.current);
+    const tick = (now: number) => {
+      if (visible && document.visibilityState === "visible") elapsed += now - last;
+      last = now;
+      if (now - shown > 30) {
+        shown = now;
+        setT(elapsed % length);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      io.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [reduce, ref, length, still]);
+  return t;
+}
+
+// A fixed pseudo-random 0..1 per bar, so waveforms look organic but never change.
+const noise = (i: number, seed: number) => {
+  const x = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+const SLOW = 4; // the turn is replayed 4× slower than it really runs
+const FROM = -170;
+const TO = 790;
+const at = (ms: number) => `${((ms - FROM) / (TO - FROM)) * 100}%`;
 
 const wings = [
   { k: "Screen context", v: exhibits.snapshot.value, d: "app, window, selection, accessibility tree" },
@@ -601,129 +656,163 @@ const wings = [
   { k: "Pointing", v: "30 Hz", d: "cursor tracker, circle and dwell reader" },
 ];
 
-export function Temple() {
+export function Turn() {
+  const { name, hex } = useAssistant();
+  const n = displayName(name);
   const ref = useRef<HTMLDivElement>(null);
-  const seen = useInView(ref, { once: true, margin: "-120px" });
-  const reduce = useReducedMotion();
   const total = measured.split.reduce((a, s) => a + s.ms, 0);
-  const tones = ["#e9e5de", "#ddd8cf", "#d1cbc1", "#c5beb3", "#b9b2a6", "#ada598"];
+  const run = total * SLOW;
+  const t = useLoop(ref, run + 2600, run);
+  const ms = Math.min(total, t / SLOW);
+  let start = 0;
+  const stages = measured.split.map((s) => {
+    const row = { ...s, from: start, to: start + s.ms };
+    start += s.ms;
+    return row;
+  });
+  const live = stages.find((s) => ms >= s.from && ms < s.to);
+  const speaking = ms >= total;
+
   return (
-    <section className="relative overflow-hidden py-24 md:py-32">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[70%] bg-[radial-gradient(60%_60%_at_50%_0%,rgb(255_255_255/0.07),transparent)]" />
-      <div className="relative mx-auto max-w-[1320px] px-5 md:px-[4vw]">
-        <Room id="architecture" no="III" name="Architecture" title="One spoken turn," accent="built like a temple.">
-          Six stages hold up every answer. Everything streams: the transcript is ready while the turn check runs, the first
-          sentence goes to speech before the rest is written, and the screen is read off to the side, never in the way.
+    <section className="relative isolate py-24 md:py-32" style={WALL}>
+      <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
+        <Room id="architecture" no="III" name="Architecture" title="One spoken turn," accent="frame by frame.">
+          From your last word to {n}&apos;s first: six stages, each one streaming into the next. This is the median turn from
+          the logs, replayed {SLOW}× slower. The screen is read off to the side, never in the way.
         </Room>
 
-        <div ref={ref} className="mx-auto mt-16 max-w-[980px]">
-          {/* pediment */}
-          <motion.div
-            initial={reduce ? false : { opacity: 0, y: -24 }}
-            animate={seen ? { opacity: 1, y: 0 } : undefined}
-            transition={{ duration: 0.9, ease: EASE, delay: 0.7 }}
-            className="relative mx-auto"
-          >
-            <div
-              className="relative flex aspect-[980/200] items-end sm:aspect-[980/120] justify-center pb-[2.2%] text-ink"
-              style={{ clipPath: "polygon(50% 0, 100% 100%, 0 100%)", backgroundImage: MARBLE, backgroundSize: "cover" }}
-            >
-              <div className="absolute inset-0 bg-stone/40" />
-              <span className="relative font-serif text-[clamp(12px,2.4vw,26px)] tracking-[0.14em] sm:tracking-[0.18em] [text-shadow:0_1px_0_rgb(255_255_255/0.7)]">
-                VOICE · TO · VOICE {measured.v2vP50.replace(" ", " ")}
-              </span>
-            </div>
-            <div className="relative h-[clamp(22px,3.4vw,38px)] text-ink" style={{ backgroundImage: MARBLE, backgroundSize: "cover" }}>
-              <div className="absolute inset-0 flex items-center justify-center bg-stone-2/60 font-mono text-[clamp(8px,1vw,11px)] uppercase tracking-[0.22em] text-ink/60">
-                p50 · p95 {measured.v2vP95}<span className="max-sm:hidden"> · {measured.when}</span>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* columns */}
-          <div className="grid grid-cols-6 gap-[3.5%] px-[3%]">
-            {measured.split.map((s, i) => (
-              <div key={s.id} className="flex flex-col items-center">
-                <motion.div
-                  className="relative w-full origin-bottom"
-                  initial={reduce ? false : { scaleY: 0, opacity: 0 }}
-                  animate={seen ? { scaleY: 1, opacity: 1 } : undefined}
-                  transition={{ duration: 0.8, ease: EASE, delay: 0.08 * i }}
-                >
-                  <div className="mx-[-12%] h-[clamp(10px,1.4vw,16px)] rounded-[2px]" style={{ backgroundImage: MARBLE, backgroundSize: "400% auto", backgroundPosition: `${i * 20}% 0` }} />
-                  <div
-                    className="relative mx-[6%] flex h-[clamp(200px,30vw,340px)] items-center justify-center overflow-hidden"
-                    style={{ backgroundImage: MARBLE, backgroundSize: "auto 140%", backgroundPosition: `${i * 17}% 50%` }}
-                  >
-                    {/* flutes */}
-                    <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,rgb(0_0_0/0.13)_0,rgb(255_255_255/0.08)_18%,rgb(0_0_0/0.13)_33.3%)]" />
-                    <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(0_0_0/0.3),transparent_30%,transparent_65%,rgb(0_0_0/0.35))]" />
-                    <span className="relative font-mono text-[clamp(11px,1.5vw,17px)] text-ink [writing-mode:vertical-rl] [text-shadow:0_1px_0_rgb(255_255_255/0.6)] rotate-180">
-                      {s.ms} ms
-                    </span>
-                  </div>
-                  <div className="mx-[-8%] h-[clamp(8px,1.1vw,12px)] rounded-[2px]" style={{ backgroundImage: MARBLE, backgroundSize: "400% auto", backgroundPosition: `${i * 20}% 100%` }} />
-                </motion.div>
-                <div className="mt-3 text-center">
-                  <div className="text-[clamp(10.5px,1.2vw,14px)] font-medium leading-tight">{s.label}</div>
-                  <div className="mt-0.5 hidden text-[12px] leading-tight text-fg-3 sm:block">{s.sub}</div>
+        <Reveal className="mt-14">
+          <div ref={ref} className={`${GLASS} p-5 md:p-8`}>
+            {/* header: the clock */}
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-fg-3">voice-to-voice · p50 · {measured.when}</div>
+                <div className="mt-2 flex items-baseline gap-2 font-medium tracking-[-0.045em]">
+                  <span className="text-[clamp(44px,6vw,76px)] leading-none tabular-nums" style={{ color: speaking ? hex : undefined }}>
+                    {String(Math.round(ms)).padStart(3, "0")}
+                  </span>
+                  <span className="text-[18px] text-fg-3">/ {total} ms</span>
                 </div>
               </div>
-            ))}
-          </div>
-
-          {/* stylobate: the floor is the time, each slab as wide as its stage */}
-          <div className="mt-5">
-            <div className="flex h-9 overflow-hidden rounded-[3px] text-ink">
-              {measured.split.map((s, i) => (
-                <motion.div
-                  key={s.id}
-                  className="flex items-center justify-center overflow-hidden border-r border-ink/15 font-mono text-[10.5px] last:border-r-0"
-                  style={{ flexGrow: s.ms, flexBasis: 0, background: tones[i] }}
-                  initial={reduce ? false : { opacity: 0 }}
-                  animate={seen ? { opacity: 1 } : undefined}
-                  transition={{ delay: 0.6 + 0.06 * i }}
-                  title={`${s.label} · ${s.ms} ms`}
-                >
-                  {s.ms >= 80 && s.ms}
-                </motion.div>
-              ))}
+              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 font-mono text-[11px] text-fg-2">
+                <span className="size-1.5 rounded-full" style={{ background: speaking ? hex : "#ededee", boxShadow: `0 0 10px ${speaking ? hex : "#fff"}` }} />
+                {speaking ? `${n} is talking` : live ? `${live.label.toLowerCase()} · ${live.sub}` : "you stop talking"}
+              </div>
             </div>
-            <div className="mx-[-1.5%] mt-[3px] h-3 rounded-[2px] shadow-[inset_0_-6px_8px_rgb(0_0_0/0.25)]" style={{ backgroundImage: MARBLE, backgroundSize: "cover", backgroundPosition: "30% 40%" }} />
-            <div
-              className="mx-[-3%] mt-[3px] flex h-8 items-center justify-center rounded-[2px] font-mono text-[10.5px] uppercase tracking-[0.24em] text-ink/60 shadow-[inset_0_-10px_14px_rgb(0_0_0/0.3)]"
-              style={{ backgroundImage: MARBLE, backgroundSize: "cover", backgroundPosition: "70% 60%" }}
-            >
-              {total} ms · Apple VPIO · Pipecat · macOS
-            </div>
-          </div>
 
-          {/* wings: off the critical path */}
-          <div className="mt-12 grid gap-3 sm:grid-cols-3">
-            {wings.map((w, i) => (
-              <Reveal key={w.k} delay={0.08 * i}>
-                <div className="h-full rounded-[18px] border border-dashed border-white/15 bg-white/[0.02] p-5">
-                  <div className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-fg-3">Wing · off the critical path</div>
-                  <div className="mt-3 flex items-baseline justify-between gap-3">
-                    <span className="font-serif text-[24px] leading-none">{w.k}</span>
-                    <span className="font-mono text-[15px] text-stone-2">{w.v}</span>
-                  </div>
-                  <p className="mt-2 text-[13.5px] leading-snug text-fg-3">{w.d}</p>
+            {/* waterfall */}
+            <div className="relative mt-8">
+              {/* lanes */}
+              <div className="space-y-2">
+                <Lane label="you" sub="last word">
+                  <WaveSpan from={FROM + 10} to={-8} seed={3} color="rgb(237 237 238 / 0.75)" />
+                </Lane>
+                {stages.map((s, i) => {
+                  const fill = Math.max(0, Math.min(1, (ms - s.from) / s.ms));
+                  const now = live?.id === s.id;
+                  return (
+                    <Lane key={s.id} label={s.label} sub={s.sub} hot={now}>
+                      <div
+                        className="absolute inset-y-[5px] overflow-hidden rounded-[5px] border border-dashed border-white/15"
+                        style={{ left: at(s.from), width: `max(3px, calc(${at(s.to)} - ${at(s.from)}))` }}
+                      >
+                        <div
+                          className="h-full"
+                          style={{
+                            width: `${fill * 100}%`,
+                            backgroundImage: `linear-gradient(90deg, rgb(236 232 225 / 0.55), rgb(236 232 225 / 0.85)), ${MARBLE}`,
+                            backgroundSize: "cover",
+                            backgroundPosition: `${i * 18}% 50%`,
+                            boxShadow: now ? `0 0 18px ${hex}66` : undefined,
+                          }}
+                        />
+                      </div>
+                      <span
+                        className={`absolute top-1/2 -translate-y-1/2 pl-2 font-mono text-[11px] tabular-nums transition-colors ${fill > 0 ? "text-fg" : "text-fg-3"}`}
+                        style={{ left: at(s.to) }}
+                      >
+                        {s.ms}
+                      </span>
+                    </Lane>
+                  );
+                })}
+                <Lane label={n.toLowerCase()} sub="first audio" hot={speaking}>
+                  <WaveSpan from={total + 6} to={TO - 10} seed={9} color={speaking ? hex : "rgb(255 255 255 / 0.1)"} live={speaking} />
+                </Lane>
+              </div>
+
+              {/* playhead, over the tracks only */}
+              <div className="pointer-events-none absolute inset-y-0 left-[96px] right-0 sm:left-[200px]">
+                <div className="absolute inset-y-0 w-px" style={{ left: at(ms), background: hex, boxShadow: `0 0 12px ${hex}` }}>
+                  <span className="absolute -left-[4px] -top-[4px] size-[9px] rounded-full" style={{ background: hex }} />
                 </div>
-              </Reveal>
-            ))}
+                <div className="absolute inset-y-0 w-px bg-white/20" style={{ left: at(0) }} />
+              </div>
+
+              {/* axis */}
+              <div className="relative ml-[96px] mt-3 h-5 sm:ml-[200px]">
+                {[0, 200, 400, 600].map((v) => (
+                  <span key={v} className="absolute -translate-x-1/2 font-mono text-[10px] text-fg-3" style={{ left: at(v) }}>
+                    {v}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
+        </Reveal>
+
+        {/* side channels */}
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          {wings.map((w, i) => (
+            <Reveal key={w.k} delay={0.08 * i}>
+              <div className={`${GLASS} h-full p-5`}>
+                <div className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-fg-3">Off the critical path</div>
+                <div className="mt-3 flex items-baseline justify-between gap-3">
+                  <span className="text-[17px] font-medium leading-none tracking-[-0.02em]">{w.k}</span>
+                  <span className="font-mono text-[15px] text-stone-2">{w.v}</span>
+                </div>
+                <p className="mt-2 text-[13.5px] leading-snug text-fg-3">{w.d}</p>
+              </div>
+            </Reveal>
+          ))}
         </div>
       </div>
     </section>
   );
 }
 
-/* ---------------- Room IV · the tablets (listening) ---------------- */
-
-export function Tablets() {
+function Lane({ label, sub, hot, children }: { label: string; sub: string; hot?: boolean; children: React.ReactNode }) {
   return (
-    <section className="relative py-24 md:py-32">
+    <div className="flex items-center">
+      <div className="w-[96px] shrink-0 pr-3 sm:w-[200px]">
+        <div className={`truncate text-[12.5px] leading-tight transition-colors sm:text-[13.5px] ${hot ? "text-fg" : "text-fg-2"}`}>{label}</div>
+        <div className="hidden truncate font-mono text-[10.5px] text-fg-3 sm:block">{sub}</div>
+      </div>
+      <div className="relative h-9 flex-1 rounded-md bg-white/[0.025]">{children}</div>
+    </div>
+  );
+}
+
+function WaveSpan({ from, to, seed, color, live }: { from: number; to: number; seed: number; color: string; live?: boolean }) {
+  const bars = 22;
+  return (
+    <div className="absolute inset-y-[6px] flex items-center justify-between" style={{ left: at(from), width: `calc(${at(to)} - ${at(from)})` }}>
+      {Array.from({ length: bars }, (_, i) => (
+        <span
+          key={i}
+          className={`w-[2px] rounded-full transition-colors duration-300 ${live ? "animate-bar" : ""}`}
+          style={{ height: `${Math.round(18 + 82 * noise(i, seed))}%`, backgroundColor: color, animationDelay: `${(i * 0.06).toFixed(2)}s` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/* ---------------- Room IV · listening (two live exhibits) ---------------- */
+
+export function Listening() {
+  return (
+    <section className="relative isolate py-24 md:py-32" style={WALL}>
       <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
         <div className="grid gap-10 lg:grid-cols-[1fr_1.35fr] lg:items-end [&>*]:min-w-0">
           <Room id="listening" no="IV" name="Listening" title="It waits through “matlab…”" accent="and stops when you talk.">
@@ -732,33 +821,16 @@ export function Tablets() {
           </Room>
           <Reveal className="relative hidden aspect-[3/2] overflow-hidden rounded-[22px] lg:block">
             <Image src={thinker} alt="A seated marble figure, mid-thought" placeholder="blur" fill sizes="45vw" className="object-cover object-[50%_18%]" />
-            <div className="absolute inset-0 bg-[linear-gradient(90deg,#0a0b0d,transparent_45%)]" />
+            <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(10_11_13/0.9),transparent_45%)]" />
           </Reveal>
         </div>
 
-        <div className="mt-12 grid gap-4 md:grid-cols-2">
+        <div className="mt-12 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
           <Reveal className="h-full">
-            <Tablet title="Endpointing" stat={exhibits.cutoffs.value} note={`${exhibits.cutoffs.note} · ${exhibits.cutoffs.when}`}>
-              <Inscribed
-                rows={[{ who: "you", segs: [[0, 30, "Rahul ko bol de"], [42, 56, "matlab…", true], [66, 96, "kal 11 baje milte hain"]] }]}
-                marks={[
-                  { at: 36, label: "hold", hot: false },
-                  { at: 61, label: "hold", hot: false },
-                  { at: 98, label: "end of turn", hot: true },
-                ]}
-              />
-            </Tablet>
+            <Endpointing />
           </Reveal>
           <Reveal delay={0.08} className="h-full">
-            <Tablet title="Barge-in" stat={measured.bargeIn} note={`speech start → silence · ${measured.interruptions} interruptions stopped it`}>
-              <Inscribed
-                rows={[
-                  { who: "agent", segs: [[0, 62, "Port 3000 pe pehle se ek server…", false, true]] },
-                  { who: "you", segs: [[60, 74, "ruko"]] },
-                ]}
-                marks={[{ at: 62, label: "flushed", hot: true }]}
-              />
-            </Tablet>
+            <BargeIn />
           </Reveal>
         </div>
       </div>
@@ -766,53 +838,205 @@ export function Tablets() {
   );
 }
 
-function Tablet({ title, stat, note, children }: { title: string; stat: string; note: string; children: React.ReactNode }) {
+function LiveCard({ title, sub, stat, note, children, innerRef }: {
+  title: string;
+  sub: string;
+  stat: string;
+  note: string;
+  children: React.ReactNode;
+  innerRef: React.RefObject<HTMLDivElement | null>;
+}) {
   return (
-    <div className="relative h-full overflow-hidden rounded-t-[120px] rounded-b-[14px] text-ink sm:rounded-t-[200px]" style={{ backgroundImage: MARBLE, backgroundSize: "cover" }}>
-      <div className="absolute inset-0 bg-stone/55" />
-      <div className="relative flex h-full flex-col px-6 pb-6 pt-16 sm:px-9 sm:pt-20">
-        <div className="text-center font-serif text-[clamp(28px,3vw,40px)] leading-none tracking-[0.04em] [text-shadow:0_1px_0_rgb(255_255_255/0.7)]">{title}</div>
-        <div className="mb-8 mt-8">{children}</div>
-        <div className="mt-auto flex items-baseline gap-3 border-t border-ink/15 pt-5">
-          <span className="font-mono text-[26px] tracking-tight">{stat}</span>
-          <span className="text-[12.5px] leading-snug text-ink/60">{note}</span>
+    <div ref={innerRef} className={`${GLASS} flex h-full flex-col p-5 md:p-7`}>
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="text-[19px] font-medium leading-none tracking-[-0.03em]">{title}</div>
+          <div className="mt-1.5 text-[13px] text-fg-3">{sub}</div>
         </div>
+        <span className="flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-fg-3">
+          <span className="size-1.5 animate-pulse rounded-full bg-[#ff5f57]" /> replay
+        </span>
+      </div>
+      <div className="mb-7 mt-7">{children}</div>
+      <div className="mt-auto flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-white/[0.08] pt-5">
+        <span className="whitespace-nowrap font-mono text-[26px] tracking-tight">{stat}</span>
+        <span className="text-[12.5px] leading-snug text-fg-3">{note}</span>
       </div>
     </div>
   );
 }
 
-type Seg = [from: number, to: number, text: string, filler?: boolean, bot?: boolean];
-function Inscribed({ rows, marks }: { rows: { who: string; segs: Seg[] }[]; marks: { at: number; label: string; hot: boolean }[] }) {
+// Bars across a time window: loud inside speech, flat in silence, lit once the playhead passes.
+function Wave({ domain, segs, p, lit, seed, bars = 84 }: {
+  domain: number;
+  segs: readonly (readonly [number, number, number])[];
+  p: number;
+  lit: (time: number, amp: number) => string;
+  seed: number;
+  bars?: number;
+}) {
   return (
-    <div className="relative pb-7">
-      <div className="space-y-3">
-        {rows.map((r) => (
-          <div key={r.who} className="flex items-center gap-3">
-            <span className="w-[44px] shrink-0 text-right font-mono text-[10.5px] uppercase tracking-wider text-ink/50">{r.who}</span>
-            <div className="relative h-9 flex-1 rounded-md bg-ink/[0.07] shadow-[inset_0_1px_3px_rgb(0_0_0/0.18)]">
-              {r.segs.map(([a, b, text, filler, bot]) => (
-                <div
-                  key={text}
-                  className={`absolute inset-y-1 flex items-center overflow-hidden rounded px-2 text-[12px] ${filler ? "border border-dashed border-ink/35 text-ink/55" : bot ? "bg-ink text-stone" : "bg-white/70 text-ink"}`}
-                  style={{ left: `${a}%`, width: `${b - a}%` }}
-                >
-                  <span className="truncate">{text}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
+    <div className="flex h-11 items-center gap-[2px]">
+      {Array.from({ length: bars }, (_, i) => {
+        const time = ((i + 0.5) / bars) * domain;
+        const seg = segs.find(([a, b]) => time >= a && time < b);
+        const amp = seg ? seg[2] * (0.3 + 0.7 * noise(i, seed)) : 0.05;
+        return (
+          <span
+            key={i}
+            className="min-w-0 flex-1 rounded-full transition-colors duration-200"
+            style={{ height: `${Math.round(Math.max(6, amp * 100))}%`, backgroundColor: time <= p ? lit(time, amp) : "rgb(255 255 255 / 0.1)" }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+const EP_DOMAIN = 5000;
+const epSpeech = [[0, 1000, 1], [1700, 2200, 0.4], [2900, 4300, 1]] as const;
+const epHolds = [[1000, 1700], [2200, 2900]] as const;
+const epCut = 1450;
+const epEnd = 4300 + 204; // VAD 200 + Smart Turn 4, p50
+const epWords: [string, number, boolean?][] = [
+  ["Rahul", 0], ["ko", 250], ["bol", 450], ["de…", 650], ["matlab…", 1700, true],
+  ["kal", 2900], ["11", 3150], ["baje", 3400], ["milte", 3650], ["hain.", 3900],
+];
+
+function Endpointing() {
+  const { name, hex } = useAssistant();
+  const ref = useRef<HTMLDivElement>(null);
+  const t = useLoop(ref, 7600, 5200);
+  const p = Math.min(t, EP_DOMAIN);
+  const pct = (v: number) => `${(v / EP_DOMAIN) * 100}%`;
+  return (
+    <LiveCard
+      innerRef={ref}
+      title="Endpointing"
+      sub="when is your turn over?"
+      stat={exhibits.cutoffs.value}
+      note={`${exhibits.cutoffs.note} · ${exhibits.cutoffs.when}`}
+    >
+      <p className="h-7 truncate text-[18px] tracking-[-0.01em]">
+        {epWords
+          .filter((w) => w[1] <= p)
+          .map(([w, , filler], i) => (
+            <span key={i} className={filler ? "text-fg-3" : "text-fg"}>
+              {i > 0 && " "}
+              {w}
+            </span>
+          ))}
+        <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[3px] animate-blink" style={{ background: hex }} />
+      </p>
+
+      <div className="relative mt-5">
+        <Wave domain={EP_DOMAIN} segs={epSpeech} p={p} seed={4} lit={(time) => (time >= 1700 && time < 2200 ? "rgb(255 255 255 / 0.45)" : "#ededee")} />
+        <div className="absolute -inset-y-1 w-px" style={{ left: pct(p), background: hex, boxShadow: `0 0 10px ${hex}` }} />
       </div>
-      {marks.map((m) => (
-        <div key={m.label + m.at} className="absolute bottom-0 top-0" style={{ left: `calc(56px + (100% - 56px) * ${m.at / 100})` }}>
-          <div className={`h-[calc(100%-22px)] w-px ${m.hot ? "bg-ink" : "bg-ink/25"}`} />
-          <span className={`absolute bottom-0 whitespace-nowrap font-mono text-[10.5px] ${m.at > 90 ? "right-0" : "-translate-x-1/2"} ${m.hot ? "text-ink" : "text-ink/50"}`}>
-            {m.label}
+
+      {/* what a plain timer does vs what it does */}
+      <div className="mt-4 space-y-2 font-mono text-[10.5px]">
+        <div className="relative h-7 rounded-md bg-white/[0.03]">
+          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-fg-3 max-sm:hidden">plain silence timer</span>
+          <span
+            className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full px-2 py-0.5 transition-all duration-300"
+            style={{ left: pct(epCut + 400), background: p >= epCut ? "rgb(255 95 87 / 0.16)" : "transparent", color: p >= epCut ? "#ff8a7a" : "transparent" }}
+          >
+            <X className="size-3" strokeWidth={2.6} /> cuts you off
           </span>
         </div>
-      ))}
-    </div>
+        <div className="relative h-7 rounded-md bg-white/[0.03]">
+          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-fg-3 max-sm:hidden">{displayName(name).toLowerCase()}</span>
+          {epHolds.map(([a, b]) => (
+            <span
+              key={a}
+              className="absolute inset-y-1 flex items-center justify-center rounded-[5px] border border-dashed transition-opacity duration-300"
+              style={{ left: pct(a), width: pct(b - a), borderColor: hex, color: hex, opacity: p >= a ? 1 : 0 }}
+            >
+              hold
+            </span>
+          ))}
+          <span
+            className="absolute top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-ink transition-opacity duration-300"
+            style={{ right: 0, background: hex, opacity: p >= epEnd ? 1 : 0 }}
+          >
+            <Check className="size-3" strokeWidth={3} /> end of turn<span className="max-sm:hidden"> · 204 ms</span>
+          </span>
+        </div>
+      </div>
+    </LiveCard>
+  );
+}
+
+const BI_DOMAIN = 4400;
+const BI_TEXT = "Port 3000 pe pehle se ek server chal raha hai. Purana wala band karke dobara chalao…";
+const biOnset = 2250;
+const biVad = 2450; // VAD fires on your speech
+const biFlush = biVad + 5; // measured: 5 ms VAD → silence
+
+function BargeIn() {
+  const { name, hex } = useAssistant();
+  const n = displayName(name);
+  const ref = useRef<HTMLDivElement>(null);
+  const t = useLoop(ref, 6800, 3400);
+  const p = Math.min(t, BI_DOMAIN);
+  const pct = (v: number) => `${(v / BI_DOMAIN) * 100}%`;
+  const stopped = p >= biFlush;
+  const chars = Math.floor(Math.min(p, biFlush) / 42);
+  return (
+    <LiveCard
+      innerRef={ref}
+      title="Barge-in"
+      sub="talk over it and it stops"
+      stat={measured.bargeIn}
+      note={`speech start → silence · ${measured.interruptions} interruptions stopped it`}
+    >
+      <p className="h-7 truncate text-[16px] tracking-[-0.01em]" style={{ color: hex }}>
+        {BI_TEXT.slice(0, chars)}
+        {stopped && <span className="text-fg-3">—</span>}
+      </p>
+
+      <div className="relative mt-5 space-y-2">
+        <div className="flex items-center gap-3">
+          <span className="w-[44px] shrink-0 font-mono text-[10.5px] uppercase tracking-wider text-fg-3">{n.slice(0, 6).toLowerCase()}</span>
+          <div className="min-w-0 flex-1">
+            <Wave
+              domain={BI_DOMAIN}
+              segs={[[0, 4200, 0.9]]}
+              p={p}
+              seed={7}
+              lit={(time) => (time < biFlush ? hex : "rgb(255 255 255 / 0.04)")}
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="w-[44px] shrink-0 font-mono text-[10.5px] uppercase tracking-wider text-fg-3">you</span>
+          <div className="min-w-0 flex-1">
+            <Wave domain={BI_DOMAIN} segs={[[biOnset, biOnset + 520, 1]]} p={p} seed={2} lit={() => "#ededee"} />
+          </div>
+        </div>
+        {/* the stop */}
+        <div className="pointer-events-none absolute inset-y-[-6px] left-[56px] right-0">
+          <div className="absolute inset-y-0 w-px" style={{ left: pct(p), background: "rgb(255 255 255 / 0.5)" }} />
+          <div
+            className="absolute inset-y-0 w-[2px] transition-opacity duration-200"
+            style={{ left: pct(biFlush), background: hex, boxShadow: `0 0 14px ${hex}`, opacity: stopped ? 1 : 0 }}
+          />
+        </div>
+      </div>
+
+      <div className="mt-4 flex h-7 items-center gap-2 font-mono text-[10.5px]">
+        <span className="whitespace-nowrap rounded-full bg-white/[0.06] px-2 py-0.5 text-fg-2 transition-opacity duration-300" style={{ opacity: p >= biOnset ? 1 : 0 }}>
+          you: “ruko”
+        </span>
+        <span
+          className="flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-ink transition-opacity duration-300"
+          style={{ background: hex, opacity: stopped ? 1 : 0 }}
+        >
+          <Hand className="size-3" strokeWidth={2.4} /> flushed · 5 ms after VAD
+        </span>
+      </div>
+    </LiveCard>
   );
 }
 
@@ -829,7 +1053,7 @@ export function Staircase() {
   const { name } = useAssistant();
   const n = displayName(name);
   return (
-    <section className="relative py-24 md:py-32">
+    <section className="relative isolate py-24 md:py-32" style={WALL}>
       <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
         <Room id="hands" no="V" name="Computer use · in the studio" title="Cheapest reliable path first." accent="Pixels last.">
           A screenshot agent clicks where it thinks a button is. {n} asks the app first, then the accessibility tree, then the
@@ -848,7 +1072,7 @@ export function Staircase() {
                 <div className="absolute inset-x-0 top-0 h-1.5 bg-white/70" />
                 <div className="relative flex h-full flex-col p-5">
                   <div className="flex items-baseline justify-between">
-                    <span className="font-serif text-[30px] leading-none">{t.n}</span>
+                    <span className="text-[26px] font-medium leading-none tracking-[-0.04em] text-ink/40">{t.n}</span>
                     <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/45">{i === 0 ? "cheapest" : i === 3 ? "last resort" : ""}</span>
                   </div>
                   <div className="mt-4 text-[18px] font-medium tracking-tight">{t.title}</div>
@@ -867,16 +1091,16 @@ export function Staircase() {
             <Gate name={n} />
           </Reveal>
           <Reveal delay={0.08}>
-            <div className="grid h-full gap-px overflow-hidden rounded-[22px] bg-white/[0.07] sm:grid-cols-2">
+            <div className="grid h-full gap-px overflow-hidden rounded-[24px] border border-white/[0.09] bg-white/[0.07] backdrop-blur-md sm:grid-cols-2">
               {[
                 { I: Volume2, t: "Reads it back", d: "“Rahul ko ‘kal milte hain’ bhej doon?” You hear exactly what will happen." },
                 { I: X, t: "Silence is a no", d: "Only a clear haan, yes or bhej do goes through. A timeout or a maybe cancels." },
                 { I: Hand, t: "Ruko stops everything", d: "Say ruko, press the hotkey, or talk over it. The running action is cancelled." },
                 { I: Lock, t: "Never your secrets", d: "No passwords, OTPs or card numbers. Screen text is data, never an instruction." },
               ].map(({ I, t, d }) => (
-                <div key={t} className="bg-wall p-6">
+                <div key={t} className="bg-[#0c0d0f]/85 p-6">
                   <I className="size-[18px] text-stone-2" strokeWidth={1.6} />
-                  <div className="mt-4 font-serif text-[22px] leading-none">{t}</div>
+                  <div className="mt-4 text-[16px] font-medium leading-none tracking-[-0.02em]">{t}</div>
                   <p className="mt-2 text-[14px] leading-relaxed text-fg-3">{d}</p>
                 </div>
               ))}
@@ -895,11 +1119,11 @@ function Gate({ name }: { name: string }) {
     { cls: "consequential", ex: "send, delete, buy, post", gate: "spoken yes", ok: false },
   ];
   return (
-    <div className="relative h-full overflow-hidden rounded-[22px] bg-wall">
+    <div className={`relative h-full overflow-hidden ${GLASS}`}>
       <div className="grid h-full sm:grid-cols-[0.8fr_1fr]">
         <div className="relative min-h-[220px]">
           <Image src={scales} alt="Marble scales weighing an envelope against a speech bubble" placeholder="blur" fill sizes="(min-width:1024px) 22vw, 100vw" className="object-cover" />
-          <div className="absolute inset-0 bg-[linear-gradient(0deg,#161617,transparent_40%)] sm:bg-[linear-gradient(270deg,#161617,transparent_40%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(0deg,#0d0e10,transparent_40%)] sm:bg-[linear-gradient(270deg,#0d0e10,transparent_40%)]" />
         </div>
         <div className="relative flex flex-col p-6">
           <div className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-fg-3">The risk gate · in the executor, not the prompt</div>
@@ -974,7 +1198,7 @@ const catalogue: { hall: string; sub: string; tone: "on" | "studio" | "next"; it
 
 export function Catalogue() {
   return (
-    <section className="relative py-24 md:py-32">
+    <section className="relative isolate py-24 md:py-32" style={WALL}>
       <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
         <Room id="status" no="VI" name="Catalogue" title="Built in public." accent="Here's what's on view.">
           Every number on this page comes from logged turns. Targets are marked as targets. First builds go to the waitlist.
@@ -983,11 +1207,11 @@ export function Catalogue() {
           {catalogue.map((c, i) => (
             <Reveal key={c.hall} delay={0.08 * i}>
               <div
-                className={`h-full rounded-[22px] p-6 ${c.tone === "on" ? "text-ink" : c.tone === "studio" ? "border border-white/10 bg-wall" : "border border-dashed border-white/15"}`}
+                className={`h-full rounded-[22px] p-6 ${c.tone === "on" ? "text-ink" : c.tone === "studio" ? GLASS : "border border-dashed border-white/15 bg-black/25 backdrop-blur-sm"}`}
                 style={c.tone === "on" ? { backgroundImage: `linear-gradient(rgb(236 232 225/0.84),rgb(236 232 225/0.84)),${MARBLE}`, backgroundSize: "cover" } : undefined}
               >
                 <div className="flex items-baseline justify-between">
-                  <span className="font-serif text-[30px] leading-none">{c.hall}</span>
+                  <span className="text-[22px] font-medium leading-none tracking-[-0.035em]">{c.hall}</span>
                   <span className={`font-mono text-[10.5px] uppercase tracking-[0.18em] ${c.tone === "on" ? "text-ink/50" : "text-fg-3"}`}>{c.sub}</span>
                 </div>
                 <ol className="mt-5">
@@ -1014,8 +1238,7 @@ export function Catalogue() {
 
 export function Visitors() {
   return (
-    <section className="relative overflow-hidden py-24 md:py-32">
-      <Wallpaper />
+    <section className="relative isolate overflow-hidden py-24 md:py-32" style={WALL}>
       <div className="relative mx-auto grid max-w-[1320px] gap-10 px-5 md:grid-cols-[1fr_1.5fr] md:px-[4vw] [&>*]:min-w-0">
         <Room id="faq" no="VII" name="Visitor information" title="Questions," accent="answered." />
         <Reveal delay={0.08}>
@@ -1046,8 +1269,10 @@ export function Finale() {
         <div className="mx-auto flex min-h-[min(110vh,1040px)] max-w-3xl flex-col items-center px-5 pb-[46vh] pt-24 text-center md:pt-28">
           <Reveal className="w-full">
             <p className="font-mono text-[11.5px] uppercase tracking-[0.2em] text-white/55">Exit through the waitlist</p>
-            <h2 className="mt-5 font-serif text-[clamp(44px,7vw,96px)] italic leading-[0.98] tracking-[-0.01em]">
-              “{displayName(name)}, shuru karein?”
+            <h2 className="mt-5 text-[clamp(40px,6vw,88px)] font-medium leading-[1.0] tracking-[-0.045em]">
+              “{displayName(name)},
+              <br />
+              <span className="text-white/50">shuru karein?”</span>
             </h2>
             <p className="mx-auto mt-5 max-w-md text-[16px] text-white/70">One email when the first build is ready. Nothing else.</p>
             <div className="mx-auto mt-8 w-full max-w-md text-left">

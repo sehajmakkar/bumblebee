@@ -195,17 +195,23 @@ export function Stage() {
           <NotesWindow />
           <ChatWindow t={t} front={scene === 0} />
           <TerminalWindow t={t} front={scene === 1} hex={hex} />
-          <Pill mode={mode} label={modeLabel} hex={hex} />
           <Dock />
           {clicks.map((c) => (t >= c && t < c + 600 ? <Ripple key={c} at={waypointAt(c)} hex={hex} /> : null))}
           <AgentCursor x={cx} y={cy} hex={hex} name={wake} />
         </div>
-      </div>
 
-      {/* Conversation + trace, readable at any width */}
-      <div className="mt-3 grid gap-3 md:grid-cols-[1.15fr_1fr]">
-        <Conversation t={t} scene={scene} wake={wake} hex={hex} />
-        <TracePanel t={t} scene={scene} />
+        {/* The island floats over the desktop in real pixels, so its text stays readable at any stage scale. */}
+        <div
+          className="absolute inset-x-0 z-40 hidden justify-center transition-opacity duration-500 md:flex"
+          style={{ bottom: 76 * scale, opacity: fading ? 0 : 1 }}
+          aria-hidden
+        >
+          <Island t={t} scene={scene} mode={mode} label={modeLabel} wake={wake} hex={hex} />
+        </div>
+      </div>
+      {/* On phones the desktop is too small to cover, so the island sits under it. */}
+      <div className="mt-3 flex justify-center md:hidden" aria-hidden>
+        <Island t={t} scene={scene} mode={mode} label={modeLabel} wake={wake} hex={hex} />
       </div>
     </div>
   );
@@ -396,30 +402,6 @@ function TerminalWindow({ t, front, hex }: { t: number; front: boolean; hex: str
   );
 }
 
-function Pill({ mode, label, hex }: { mode: Mode; label: string; hex: string }) {
-  const userTalking = mode === "listening" || mode === "waiting";
-  const botTalking = mode === "speaking";
-  const bars = [0.45, 0.8, 0.6, 1, 0.7, 0.5, 0.85];
-  return (
-    <div className="absolute left-1/2 top-[522px] z-10 flex h-[34px] -translate-x-1/2 items-center gap-2.5 rounded-full bg-[#121316]/90 pl-3 pr-4 text-[12px] font-medium text-white shadow-[0_12px_30px_-10px_rgb(0_0_0/0.6)] ring-1 ring-white/10 backdrop-blur">
-      <span className="flex h-[14px] items-center gap-[2.5px]">
-        {bars.map((b, i) => (
-          <span
-            key={i}
-            className={`block w-[2.5px] rounded-full ${userTalking || botTalking ? "animate-bar" : ""}`}
-            style={{
-              height: userTalking || botTalking ? `${b * 100}%` : "3px",
-              background: botTalking ? hex : userTalking ? "#ffffff" : mode === "stopped" ? "#ff6b6b" : "#6b6e76",
-              animationDelay: `${i * 0.08}s`,
-            }}
-          />
-        ))}
-      </span>
-      <span className="whitespace-nowrap">{label}</span>
-    </div>
-  );
-}
-
 function Dock() {
   const icons = [MessageSquare, SquareTerminal, StickyNote, Globe, Mail, Calendar, Folder];
   return (
@@ -463,38 +445,85 @@ function AgentCursor({ x, y, hex, name }: { x: number; y: number; hex: string; n
   );
 }
 
-// ---------- readable panels under the desktop ----------
+// ---------- the island: state, live transcript and trace in one pill ----------
 
-function Conversation({ t, scene, wake, hex }: { t: number; scene: 0 | 1; wake: string; hex: string }) {
+function Island({ t, scene, mode, label, wake, hex }: { t: number; scene: 0 | 1; mode: Mode; label: string; wake: string; hex: string }) {
   const lines = scriptLines(wake).filter((l) => l.scene === scene).map((l) => l.line);
-  const visible = lines.filter((l) => (l.who === "you" ? l.words[0][1] <= t : l.start <= t));
+  const current = [...lines].reverse().find((l) => (l.who === "you" ? l.words[0][1] : l.start) <= t);
+  const trace = [...traceRows].reverse().find((r) => r.at <= t && (scene === 0 ? r.at < 11800 : r.at >= 11800));
+  const active = mode !== "idle";
+  const fresh = trace && t - trace.at < 2400;
   return (
-    <div className="flex h-[196px] flex-col justify-end overflow-hidden rounded-xl border border-line bg-bg-2 p-4" aria-hidden>
-      <PanelLabel>Conversation</PanelLabel>
-      <div className="mt-auto space-y-2 text-[14px] leading-snug">
-        {visible.slice(-4).map((l, i) => (
-          <div key={`${scene}-${i}-${l.who}`} className="flex gap-3">
-            <span className="w-[52px] shrink-0 pt-[2px] text-right font-mono text-[11px] uppercase tracking-wider text-fg-3">
-              {l.who === "you" ? "you" : "agent"}
+    <motion.div
+      layout
+      transition={{ type: "spring", stiffness: 380, damping: 34 }}
+      className={`overflow-hidden rounded-[22px] bg-[#111214]/88 text-white shadow-[0_18px_50px_-12px_rgb(0_0_0/0.7)] ring-1 ring-white/10 backdrop-blur-xl ${active ? "w-[min(560px,calc(100%-24px))]" : "w-[260px]"}`}
+    >
+      <motion.div layout="position" className="flex h-[38px] items-center gap-2.5 px-4">
+        <Bars mode={mode} hex={hex} />
+        <span className="whitespace-nowrap text-[12.5px] font-medium">{label}</span>
+        {!active && <span className="truncate text-[12.5px] text-white/45">say “{wake}”</span>}
+        {active && fresh && trace && (
+          <motion.span
+            key={trace.at}
+            initial={{ opacity: 0, x: 6 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="ml-auto flex min-w-0 items-center gap-1.5 font-mono text-[11px]"
+          >
+            <span className="shrink-0" style={{ color: trace.hot ? hex : "rgb(255 255 255 / 0.45)" }}>
+              {trace.k}
             </span>
-            {l.who === "you" ? (
-              <span className="text-fg">
-                {l.words
-                  .filter((w) => w[1] <= t)
-                  .map(([w, , filler], j) => (
-                    <span key={j} className={filler ? "text-fg-3 italic" : ""}>
-                      {j > 0 && " "}
-                      {w}
-                    </span>
-                  ))}
-              </span>
-            ) : (
-              <BotText line={l} t={t} hex={hex} />
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
+            <span className={`truncate ${trace.hot ? "text-white/85" : "text-white/50"}`}>{trace.v}</span>
+          </motion.span>
+        )}
+      </motion.div>
+      {active && current && (
+        <motion.div
+          layout="position"
+          key={`${scene}-${current.who}-${current.who === "you" ? current.words[0][1] : current.start}`}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="border-t border-white/[0.07] px-4 pb-3 pt-2.5 text-[14px] leading-snug"
+        >
+          {current.who === "you" ? (
+            <span>
+              {current.words
+                .filter((w) => w[1] <= t)
+                .map(([w, , filler], j) => (
+                  <span key={j} className={filler ? "text-white/40" : "text-white"}>
+                    {j > 0 && " "}
+                    {w}
+                  </span>
+                ))}
+            </span>
+          ) : (
+            <BotText line={current} t={t} hex={hex} />
+          )}
+        </motion.div>
+      )}
+    </motion.div>
+  );
+}
+
+function Bars({ mode, hex }: { mode: Mode; hex: string }) {
+  const userTalking = mode === "listening" || mode === "waiting";
+  const botTalking = mode === "speaking";
+  const thinking = mode === "thinking" || mode === "acting";
+  const bars = [0.45, 0.8, 0.6, 1, 0.7, 0.5, 0.85];
+  return (
+    <span className="flex h-[14px] items-center gap-[2.5px]">
+      {bars.map((b, i) => (
+        <span
+          key={i}
+          className={`block w-[2.5px] rounded-full ${userTalking || botTalking ? "animate-bar" : thinking ? "animate-blink" : ""}`}
+          style={{
+            height: userTalking || botTalking ? `${b * 100}%` : "3px",
+            background: botTalking || thinking ? hex : userTalking ? "#ffffff" : mode === "stopped" ? "#ff6b6b" : mode === "done" ? hex : "#6b6e76",
+            animationDelay: `${i * 0.08}s`,
+          }}
+        />
+      ))}
+    </span>
   );
 }
 
@@ -505,7 +534,7 @@ function BotText({ line, t, hex }: { line: Extract<Line, { who: "bot" }>; t: num
   return (
     <span style={{ color: hex }}>
       {line.text.slice(0, chars)}
-      {cut && <span className="text-fg-3">— </span>}
+      {cut && <span className="text-white/40">— </span>}
       {cut && (
         <span className="ml-1 rounded border border-[#ff6b6b]/40 px-1.5 py-[1px] font-mono text-[10.5px] uppercase tracking-wider text-[#ff8a8a]">
           stopped
@@ -513,25 +542,4 @@ function BotText({ line, t, hex }: { line: Extract<Line, { who: "bot" }>; t: num
       )}
     </span>
   );
-}
-
-function TracePanel({ t, scene }: { t: number; scene: 0 | 1 }) {
-  const rows = traceRows.filter((r) => r.at <= t && (scene === 0 ? r.at < 11800 : r.at >= 11800));
-  return (
-    <div className="flex h-[196px] flex-col overflow-hidden rounded-xl border border-line bg-bg-2 p-4" aria-hidden>
-      <PanelLabel>Trace · turn {scene + 1}</PanelLabel>
-      <div className="mt-auto space-y-[5px] font-mono text-[11.5px] leading-[16px]">
-        {rows.slice(-7).map((r) => (
-          <motion.div key={`${r.at}`} className="flex gap-3" initial={{ opacity: 0, x: -4 }} animate={{ opacity: 1, x: 0 }}>
-            <span className={`w-[64px] shrink-0 text-right ${r.hot ? "text-signal" : "text-fg-3"}`}>{r.k}</span>
-            <span className={r.hot ? "text-fg" : "text-fg-2"}>{r.v}</span>
-          </motion.div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function PanelLabel({ children }: { children: React.ReactNode }) {
-  return <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-fg-3">{children}</div>;
 }
