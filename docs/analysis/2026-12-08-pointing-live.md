@@ -64,4 +64,15 @@ How it got past testing: the frame-text path was validated live in the Claude ap
 4. When there's a pointed target, cap the nearby text at about 600 chars to cut tokens and 429s.
 5. Add a persona line against slurs.
 
+### Applied (same day)
+| Fix | Check |
+|---|---|
+| 1. C-025 line-API fallback | new test fails on old code (`''`), passes now; real `point_at` on the Claude app: circles **8/8** with text (77–303 chars, 2–21 ms), dwells 7/8 (was 0/12 live) |
+| 2. Circle alone routes | "नहीं strong sign मतलब।" + circle → `text`; resting cursor or dwell without "ये" still `none` |
+| 3. का/की/के मतलब | "इस function का मतलब।" no longer held; "हाँ तो मतलब" still held. "strong sign मतलब" (STT dropped का) still holds 1 s |
+| 4. Nearby text 600 chars when pointed | block ≈ 1k chars shorter on pointed turns |
+| 5. No slurs | persona line; check on the next run |
+
+213 tests pass, 1 xfailed. Not yet verified live: the voice-loop re-test below.
+
 Re-test the same flow: circle a function in the Claude file pane and ask "इस function का मतलब?". Expect `pointed (circle, N ms)` in the log and `chars > 0`, `used: true` in `gestures.jsonl`.

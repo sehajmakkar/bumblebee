@@ -87,3 +87,4 @@ def find_loop(pts):                     # the last, shortest stretch turning ≥
 - Some apps answer the hit-test with a big container (AXGroup, AXScrollArea): walk down for text, or up for a file URL, within a budget.
 - Retina: AX and CG use points, not pixels; the crop is captured in points and scaled.
 - Bumblebee's own window (the terminal it runs in) is a valid target: don't special-case it.
+- **A stub answer looks like success.** Chromium implements `AXRangeForPosition` but returns index 0 for every point, with no error. Judge each step of a fallback chain by its output (non-empty text), not by its error code (C-025: 0/12 circles had text until this).
