@@ -16,6 +16,11 @@ That looked like an empty reply, so the fallback was spoken over the user. Fix: 
 grace before speaking it. An InterruptionFrame makes Pipecat cancel the frame this processor
 is busy with, so a barge-in in that window kills the pending fallback. Only empty replies
 pay the grace; normal replies never wait.
+
+Tool calls (Dec 8 15:18, D-033): a reply that is only a tool call has no text by design; the
+spoken reply comes from the second LLM call after the result. FunctionCallsStartedFrame is a
+system frame, so it can land while End waits out the grace: checked after the wait. Speaking
+the fallback there delayed the real reply ≈ 4 s and taught the model to repeat the line.
 """
 
 import asyncio
@@ -23,6 +28,7 @@ import asyncio
 from loguru import logger
 from pipecat.frames.frames import (
     Frame,
+    FunctionCallsStartedFrame,
     InterruptionFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
@@ -37,12 +43,15 @@ class EmptyReplyGuard(FrameProcessor):
         self._fallback = fallback
         self._grace = grace_secs  # live gap End → Interruption was ~1 ms
         self._spoke = True  # True = nothing to guard (no response in flight)
+        self._tool = False  # this response called a tool: its words come after the result
         self.fallbacks = 0
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, LLMFullResponseStartFrame):
-            self._spoke = False
+            self._spoke, self._tool = False, False
+        elif isinstance(frame, FunctionCallsStartedFrame):
+            self._tool = True
         elif isinstance(frame, LLMTextFrame) and frame.text.strip():
             self._spoke = True
         elif isinstance(frame, InterruptionFrame):
@@ -50,6 +59,9 @@ class EmptyReplyGuard(FrameProcessor):
         elif isinstance(frame, LLMFullResponseEndFrame) and not self._spoke:
             self._spoke = True
             await asyncio.sleep(self._grace)  # an interruption now cancels this frame (see top)
+            if self._tool:  # a tool call, not a refusal: the reply follows the result
+                await self.push_frame(frame, direction)
+                return
             self.fallbacks += 1
             logger.warning("🤐 LLM returned no speakable text, speaking fallback (C-011)")
             await self.push_frame(LLMTextFrame(self._fallback), direction)

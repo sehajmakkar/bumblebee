@@ -3,6 +3,7 @@
 import asyncio
 
 from pipecat.frames.frames import (
+    FunctionCallsStartedFrame,
     InterruptionFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
@@ -56,3 +57,17 @@ def test_cancelled_reply_then_interruption_stays_silent():
         InterruptionFrame(),
     ]
     assert spoken(frames) == []
+
+
+def test_tool_call_reply_stays_silent():
+    """Dec 8 15:18: a reply that is only a tool call got the fallback spoken first, which
+    delayed the real reply ≈ 4 s. FunctionCallsStartedFrame is a system frame and can land
+    while End waits out the grace."""
+    frames = [
+        LLMFullResponseStartFrame(),
+        LLMFullResponseEndFrame(),
+        SleepFrame(0.01),
+        FunctionCallsStartedFrame(function_calls=[]),
+    ]
+    assert spoken(frames) == []
+    assert spoken([LLMFullResponseStartFrame(), LLMFullResponseEndFrame()]) == [FALLBACK]
