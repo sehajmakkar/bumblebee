@@ -29,7 +29,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from loguru import logger
-from pipecat.frames.frames import Frame, LLMContextFrame, TTSSpeakFrame
+from pipecat.frames.frames import (
+    Frame,
+    LLMContextFrame,
+    TTSSpeakFrame,
+    VADUserStoppedSpeakingFrame,
+)
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 from bumblebee.context.pointing import (
@@ -53,6 +58,10 @@ POINT_SECS = 0.15  # max critical-path wait for the pointing hit-test (D-028 tar
 CROP_MARGIN = 40  # points around a circled box sent to vision
 KEPT_CHARS = 1200  # kept vision descriptions per window (~300 tokens); oldest dropped first
 NEAR_CHARS_POINTED = 600  # nearby text when a target is pointed: context only, fewer Groq 429s
+
+
+def _same_gesture(a: Gesture, b: Gesture) -> bool:
+    return a.kind == b.kind and a.box == b.box and a.points == b.points
 
 
 class ContextPrefetcher:
@@ -305,9 +314,15 @@ class ScreenContext(FrameProcessor):
         self._tracker = tracker
         self._seen: Seen | None = None  # last description, re-attached while its window stays
         self._last_sel = ""  # selection seen at the previous turn: a new one is "ये"
+        # Pointing started when the VAD heard you stop, ≈ 300–600 ms before the transcript
+        # lands: OCR (≈ 35–120 ms live) then costs the reply nothing (C-027).
+        self._early: tuple[Gesture, asyncio.Future] | None = None
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
+        if isinstance(frame, VADUserStoppedSpeakingFrame) and self._tracker is not None:
+            # (the aggregator broadcasts it; only the downstream copy reaches here)
+            self._point_early()
         if isinstance(frame, LLMContextFrame) and direction == FrameDirection.DOWNSTREAM:
             await self._add_screen(frame)
         await self.push_frame(frame, direction)
@@ -472,10 +487,25 @@ class ScreenContext(FrameProcessor):
         with path.open("a") as f:
             f.write(line)
 
+    def _point_early(self):
+        """Start reading the gesture so far; each pause in speech restarts it."""
+        samples = self._tracker.since(self._prefetcher.started - LOOK_BACK_SECS)
+        g = read_gesture(samples)
+        if g.kind == "none":
+            self._early = None
+            return
+        task = asyncio.ensure_future(asyncio.to_thread(point_at, g))
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())  # no "never retrieved"
+        self._early = (g, task)
+
     async def _point(self, gesture) -> Pointed | None:
-        """AX hit-test in a thread, capped: a slow app can't hold up the reply."""
+        """AX hit-test + OCR in a thread, capped: a slow app can't hold up the reply. The
+        read started at the VAD stop is reused if the gesture is still the same one."""
+        early, self._early = self._early, None
+        same = early is not None and _same_gesture(early[0], gesture)
         try:
-            return await asyncio.wait_for(asyncio.to_thread(point_at, gesture), POINT_SECS)
+            work = asyncio.shield(early[1]) if same else asyncio.to_thread(point_at, gesture)
+            return await asyncio.wait_for(work, POINT_SECS)
         except TimeoutError:
             logger.warning(f"👉 pointing hit-test over {POINT_SECS * 1000:.0f} ms: skipped")
         except Exception as e:  # never break the voice loop

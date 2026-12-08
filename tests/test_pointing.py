@@ -273,3 +273,69 @@ def test_circle_beats_a_selection(tmp_path, monkeypatch):
     (msg,) = _sel_turns(tmp_path, ["ये क्या है?"], "@dataclass", circle=True, monkeypatch=monkeypatch)
     assert "(circled in Claude)" in msg and "def circled():" in msg
     assert "selected text:\n@dataclass" in msg  # still there, as context
+
+
+def test_pointing_starts_at_the_vad_stop_and_is_reused(tmp_path, monkeypatch):
+    """C-027: the read started when the VAD hears you stop is the one the turn uses, so
+    OCR's 35–120 ms is off the critical path; a different gesture by then reads afresh."""
+    import time
+    from types import SimpleNamespace
+
+    import bumblebee.context.injector as inj
+
+    calls = []
+
+    def slow_point(g):
+        calls.append(g.box)
+        time.sleep(0.12)  # a live OCR read: under POINT_SECS only if it started early
+        return Pointed(g, app="Claude", text="def circled():", ms=120.0)
+
+    monkeypatch.setattr(inj, "point_at", slow_point)
+
+    class Pre:
+        started = 100.0
+
+        async def get(self, wait):
+            return Snapshot(app="Claude", ax_ok=True, text="z" * 200), 0.0
+
+        async def shot(self, wait):
+            return None, 0.0
+
+    class Tr:
+        samples = _circle(t0=99.0)
+
+        def since(self, t0):
+            return self.samples
+
+    class Ctx:
+        msgs = [{"role": "user", "content": "ये क्या है?"}]
+
+        def get_messages(self):
+            return list(self.msgs)
+
+        def set_messages(self, m):
+            self.msgs = m
+
+    async def turn(ctx, gap):
+        ctx._point_early()  # what a VADUserStoppedSpeakingFrame triggers
+        await asyncio.sleep(gap)  # the STT final arrives later
+        frame = SimpleNamespace(context=Ctx())
+        await ctx._add_screen(frame)
+        return frame.context.msgs[-1]["content"]
+
+    ctx = ScreenContext(Pre(), tmp_path / "context.jsonl", "t", tracker=Tr())
+    msg = asyncio.run(turn(ctx, 0.1))
+    assert "def circled():" in msg and len(calls) == 1  # reused, not read twice
+
+    tr = Tr()
+    ctx = ScreenContext(Pre(), tmp_path / "context.jsonl", "t", tracker=tr)
+
+    async def moved():
+        ctx._point_early()
+        tr.samples = _circle(t0=99.0, cx=900)  # a new circle after the pause
+        frame = SimpleNamespace(context=Ctx())
+        await ctx._add_screen(frame)
+
+    calls.clear()
+    asyncio.run(moved())
+    assert len(calls) == 2  # the early read was for the old circle: read again
