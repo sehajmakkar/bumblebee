@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* The Liquid Glass kit styles its controls with `dark:`. By default that follows
+   the OS, so on a dark-mode Mac the Join button turned translucent with white
+   text. Pin the kit to its light look (white button, black text) everywhere:
+   `dark:` now only applies under an explicit .dark class, which we never set. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-bg: #0a0b0d;
   --color-bg-2: #111215;
