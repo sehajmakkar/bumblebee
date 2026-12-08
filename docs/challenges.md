@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-033 · "हाँ।" was not a yes (Day 8) ✅ fixed
+- **Symptom:** found by a unit test, not live: `is_yes("हाँ।")` returned False.
+- **Root cause:** the word regex took the whole Devanagari block (U+0900–U+097F), which includes the danda "।" (U+0964). Sarvam ends most sentences with "।", so "हाँ।" was one word that isn't "हाँ". It passed live only when the yes also had a phrase ("डाल दो"). A bare "हाँ।" to a readback would have been read as no: safe (fail-closed) but annoying.
+- **Fix:** the regex skips U+0964–U+0965. Test: "हाँ।", "ठीक है।" are yes; "नहीं।" is no.
+- **Lesson:** character classes built from Unicode block ranges pull in punctuation. Test the gate on the exact strings your STT produces, punctuation included.
+
 ### C-032 · "Done: (dry run) would trash_files", then "no permission" (Day 7) ✅ fixed, live re-test pending
 - **Symptom:** the first full confirm loop worked (readback → "हाँ डाल दो" → confirmed → dry run), but the voice read "Done: (dry run) would trash_files" aloud in English. Asked "क्या किया?", it said it was in dry-run and "permission मिलेगा तब कर पाऊँगा". The user concluded deletion was broken.
 - **Root cause:** the `<action>` note was written for a log, not for a voice. The model either copied it word for word or filled the gap with a made-up reason ("permission"). The real reason, test mode, was never something it could say in Hinglish.

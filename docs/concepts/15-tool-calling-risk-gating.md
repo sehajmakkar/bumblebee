@@ -76,3 +76,36 @@ Plus an allowlist: file tools only accept paths you pointed at or selected (D-02
 - Tool schemas cost tokens on every request, not just action turns. On a rate-limited tier that's a latency cost too (429 → fallback).
 - A model that wants to be helpful will call a tool for "VS Code क्या है?". Tool descriptions say "only when the user asks you to do it".
 - Barge-in mid-action must cancel the subprocess, not just the coroutine waiting on it.
+
+## Part 2 (Day 8): one LLM call per action, not two
+
+**What and why.** In the textbook loop, a tool turn is *LLM → tool → LLM*: the model picks the tool, the app runs it, then the model is called again to turn the result into words. That second call is a full request, history included, so it costs a whole TTFT again. On Dec 8 at 15:47, talk turns were ≈ 934 ms p50 and tool turns ≈ 2198 ms, while the tools themselves took 61–204 ms. But most outcomes are fixed: "VS Code opened" needs no intelligence to say.
+
+**How it works.**
+```mermaid
+sequenceDiagram
+    participant U as user
+    participant L as LLM
+    participant X as executor
+    participant T as TTS
+    U->>L: "VS Code खोलो"
+    L->>X: open_app(name)  (call 1, ≈ 0.4 s)
+    X->>X: open -a … (≈ 0.1 s)
+    alt fixed outcome (open, quit, search, readback)
+        X->>T: TTSSpeakFrame("VS Code खोल दिया।")
+        X-->>L: result, run_llm=False  (no call 2)
+    else refused / failed
+        X-->>L: result  (call 2: the model explains, ≈ 0.5–1 s)
+    end
+```
+- Each tool has `said_done(args, result)`, a template. The handler pushes `TTSSpeakFrame(line)` and returns the result with `FunctionCallResultProperties(run_llm=False)`. Pipecat still writes the tool call and its result into the context, and the spoken line goes in as the assistant's reply, so the history stays complete.
+- A readback ("… Trash में डाल दूँ?") is fixed text too: it's spoken directly.
+- On the yes turn, `ConfirmGate` runs the parked action *before* the LLM. If it worked, the gate pushes the spoken line and **doesn't pass the context on**: that turn has no LLM call at all.
+- Refusals and failures still go to the model, because explaining "why not" needs context.
+- And because a clear yes/no is the answer the app is waiting for, the turn strategy ends the turn at once (no 300 ms "answering" hold, no 500 ms Smart Turn grace).
+
+**Where it fits.** `Executor.register` (the handler), `ConfirmGate.process_frame`, `HinglishTurnStopStrategy(answer_now=...)`.
+
+**Check.** Why not template the *refusal* too? (Because the right reply depends on what the user asked and why it failed: "select the file first" vs "that app isn't installed". The model is worth its 0.5 s there.)
+
+**Interview line.** "A tool turn costs two LLM round trips in the naive loop. For actions with a known outcome I speak a templated line and skip the second call, so an action reply costs about one talk turn. The model still decides *what* to do, but it doesn't narrate what code already knows."

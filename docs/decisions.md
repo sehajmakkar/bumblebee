@@ -224,6 +224,12 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Trade-offs:** the pointer can rest on an unrelated window (logged as `shot_via` in `context.jsonl` so misses are measurable). An unchanged window id + title with changed content (scrolling) can give a stale description for up to 180 s; the age label lets the model hedge.
 - **Dec 8 05:01 update (C-024):** a narrow follow-up look ("the scale label") replaced the full description. Descriptions now accumulate per window (≤ 1,200 chars, oldest dropped), the eye writes a one-sentence overview of the whole window first (≤ 80 words, was 60), and a vision call gets 3 s instead of 6 s when earlier looks can answer (`vision_kept_timeout_secs`).
 
+### D-035 · Fixed outcomes are spoken from templates; a clear yes/no ends the turn at once (Day 8)
+- **Context:** Dec 8 15:47: tool turns ≈ 2198 ms p50 vs talk turns ≈ 934 ms. A tool turn was two LLM calls in series; the tools took 61–204 ms. A "हाँ" to a readback waited 437–513 ms in turn detection.
+- **Decision:** tools with a known outcome (`open_app`, `quit_app`, `open_url`, `web_search`, readbacks, a confirmed trash) speak a template via `TTSSpeakFrame` and return `run_llm=False`. A confirmed yes skips the LLM entirely. Refusals and failures still go to the model. With an action parked, `is_clear_answer` ends the user's turn without the answer hold or the transcript grace.
+- **Trade-off:** template lines are less varied, and the model doesn't get to add anything ("VS Code खोल दिया, कौन सी file?"). Fine for v1: speed and correctness over chat.
+- **Measure:** tool-turn V2V p50 before ≈ 2198 ms (n=6, 15:47) → after (next live run); yes-turn turn detection before 437–513 ms → after.
+
 ### D-034 · Dry run off for live use; trash first (Day 7)
 - **Context:** the 15:33 run completed the full confirm loop (readback → "हाँ डाल दो" → confirmed → logged), but with `dry_run = true` nothing moved, and the user read that as "delete is broken". The user OK'd turning it off on Dec 8 at 15:40.
 - **Decision:** `agent.dry_run = false` in `config/default.toml`. Consequential tools now run after a spoken yes.
