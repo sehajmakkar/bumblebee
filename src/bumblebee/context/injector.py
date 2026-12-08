@@ -298,6 +298,7 @@ class ScreenContext(FrameProcessor):
         keep_secs: float = 180.0,
         kept_timeout_secs: float = 3.0,
         tracker: PointerTracker | None = None,
+        on_files: Callable[[list[str]], None] | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -312,6 +313,7 @@ class ScreenContext(FrameProcessor):
         self._keep_secs = keep_secs
         self._kept_timeout = kept_timeout_secs
         self._tracker = tracker
+        self._on_files = on_files  # the executor: file tools accept only these (D-028)
         self._seen: Seen | None = None  # last description, re-attached while its window stays
         self._last_sel = ""  # selection seen at the previous turn: a new one is "ये"
         # Pointing started when the VAD heard you stop, ≈ 300–600 ms before the transcript
@@ -351,6 +353,8 @@ class ScreenContext(FrameProcessor):
             pointed.source = "selection"
         elif gesture is not None and gesture.kind != "none" and kind != "none":
             pointed = await self._point(gesture)
+        if pointed and pointed.files and self._on_files is not None:
+            self._on_files(list(pointed.files))
         if pointed and (pointed.text or pointed.files) and not wants_vision(said):
             kind = "text"  # the pointed text answers "ये क्या है?" without pixels
         pointed_line = pointed.line() if pointed else ""

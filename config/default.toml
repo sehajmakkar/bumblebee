@@ -53,6 +53,14 @@ tail_secs = 1.0           # keep filtering this long after the bot stops (late S
 # Providers: pick one per stage with `provider`, settings live in [stage.<provider>].
 # Numbers from scripts/latency_compare.py, Day 2 (warm, from this Mac).
 
+[agent]                   # Day 7: the executor (concept 15, D-033)
+enabled = true
+# Consequential tools (trash, send…) only log what they would do. Evals always run dry;
+# set false only for a live test you've agreed to (CLAUDE.md safety rules)
+dry_run = true
+confirm_secs = 20.0      # a parked action expires: silence or a late "haan" does nothing
+max_steps = 6            # tool calls per user turn, then ask the human
+
 [stt]
 provider = "sarvam"            # sarvam | deepgram
 

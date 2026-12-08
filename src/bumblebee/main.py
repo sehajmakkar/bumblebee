@@ -29,6 +29,8 @@ from pipecat.transports.local.audio import LocalAudioTransport, LocalAudioTransp
 from pipecat.turns.user_start.vad_user_turn_start_strategy import VADUserTurnStartStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
+from bumblebee.agent.executor import ConfirmGate, Executor
+from bumblebee.agent.tools import default_tools
 from bumblebee.config import ROOT, load_config
 from bumblebee.context.injector import ContextPrefetcher, ScreenContext
 from bumblebee.context.pointing import PointerTracker
@@ -145,7 +147,20 @@ def build_task(cfg: dict) -> PipelineWorker:
             )
         ]
     # Turn STOP: Smart Turn v3 (audio model) + Hinglish transcript check (hinglish_turn.py)
-    context = LLMContext()
+    # Day 7: the executor (concept 15, D-033): tools the LLM may call, gated by risk class
+    a = cfg.get("agent", {})
+    executor = None
+    if a.get("enabled", False):
+        executor = Executor(
+            default_tools(),
+            ROOT / "logs" / "actions.jsonl",
+            RUN_ID,
+            dry_run=a.get("dry_run", True),
+            confirm_secs=a.get("confirm_secs", 20.0),
+            max_steps=a.get("max_steps", 6),
+        )
+        executor.register(llm)
+    context = LLMContext()  # tools are attached per turn by ConfirmGate (command words only)
 
     def bot_asked() -> bool:  # did the bot's last reply ask the user something?
         for m in reversed(context.get_messages()):
@@ -246,6 +261,7 @@ def build_task(cfg: dict) -> PipelineWorker:
                 keep_secs=c.get("vision_keep_secs", 180.0),
                 kept_timeout_secs=c.get("vision_kept_timeout_secs", 3.0),
                 tracker=tracker,
+                on_files=executor.set_files if executor else None,
             )
         ]
 
@@ -270,6 +286,7 @@ def build_task(cfg: dict) -> PipelineWorker:
             *capture,  # BUMBLEBEE_CAPTURE=1: save what you say for the STT benchmark
             UserTurnMerger(cfg["llm"].get("history_max_messages", 0)),  # merge + cap history
             *screen,  # Day 6: <screen> block on this turn's message (prefetched at speech start)
+            *([ConfirmGate(executor)] if executor else []),  # a parked action: your words decide
             llm,  # context → streamed text tokens
             ThinkFilter(),  # never speak <think>…</think> (C-009)
             ScriptFilter(),  # only Devanagari + Latin reach the TTS (Bengali/Korean/Cyrillic leaks)

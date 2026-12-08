@@ -1,0 +1,203 @@
+"""The risk gate (CLAUDE.md: tests where a bug would be silent). Consequential actions must
+never run without a clear spoken yes, and file tools only take pointed files."""
+
+import asyncio
+import json
+
+import pytest
+
+from bumblebee.agent.executor import Executor, Tool, is_yes
+from bumblebee.agent.tools import resolve_app
+
+
+def _ex(tmp_path, ran, dry_run=False, **kw):
+    async def run(args):
+        ran.append(args)
+        return "ok"
+
+    tools = [
+        Tool("open_app", "reversible", "", {}, run),
+        Tool("send", "consequential", "", {}, run, readback=lambda a: f"'{a['text']}' भेज दूँ?"),
+        Tool("trash", "consequential", "", {}, run, readback=lambda a: "डाल दूँ?", files_arg="paths"),
+    ]
+    return Executor(tools, tmp_path / "actions.jsonl", "t", dry_run=dry_run, **kw)
+
+
+@pytest.mark.parametrize("said", ["हाँ", "हाँ भेज दो।", "yes", "ok bhej do", "हां, कर दो", "बिल्कुल"])
+def test_clear_yes(said):
+    assert is_yes(said)
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["", "नहीं", "हाँ लेकिन रुको", "रुको", "हाँ? किसको?", "मत भेजो", "no wait",
+     "हाँ हाँ वैसे एक बात बताओ ये message किसको जा रहा है", "क्या?", "hmm"],
+)  # fmt: skip
+def test_anything_else_is_no(said):
+    assert not is_yes(said)
+
+
+def test_reversible_runs_at_once(tmp_path):
+    ran = []
+    ex = _ex(tmp_path, ran)
+    r = asyncio.run(ex.call("open_app", {"name": "Notes"}))
+    assert r["status"] == "done" and ran == [{"name": "Notes"}]
+
+
+def test_consequential_parks_and_runs_the_parked_args_on_yes(tmp_path):
+    ran = []
+    ex = _ex(tmp_path, ran)
+    r = asyncio.run(ex.call("send", {"text": "kal milte hain"}))
+    assert r["status"] == "needs_confirmation" and "kal milte hain" in r["say_exactly"]
+    assert ran == []  # nothing ran on the model's say-so
+    note = asyncio.run(ex.decide("हाँ भेज दो"))
+    assert ran == [{"text": "kal milte hain"}] and note.startswith("Done")
+    events = [json.loads(line)["event"] for line in (tmp_path / "actions.jsonl").open()]
+    assert events == ["proposed", "confirmed", "done"]
+
+
+def test_no_or_timeout_runs_nothing(tmp_path):
+    ran = []
+    ex = _ex(tmp_path, ran)
+    asyncio.run(ex.call("send", {"text": "x"}))
+    assert "nothing was done" in asyncio.run(ex.decide("हाँ लेकिन रुको"))
+    ex = _ex(tmp_path, ran, confirm_secs=0.0)
+    asyncio.run(ex.call("send", {"text": "x"}))
+    assert "timed out" in asyncio.run(ex.decide("हाँ"))
+    assert ran == [] and ex.pending is None
+
+
+def test_dry_run_logs_but_does_not_act(tmp_path):
+    ran = []
+    ex = _ex(tmp_path, ran, dry_run=True)
+    asyncio.run(ex.call("send", {"text": "x"}))
+    assert "dry run" in asyncio.run(ex.decide("हाँ"))
+    assert ran == []
+
+
+def test_file_tools_take_only_pointed_files(tmp_path):
+    ran = []
+    ex = _ex(tmp_path, ran)
+    r = asyncio.run(ex.call("trash", {"paths": ["/Users/x/secret.txt"]}))
+    assert r["status"] == "refused" and ex.pending is None
+    ex.set_files(["/Users/x/a.pdf"])
+    r = asyncio.run(ex.call("trash", {"paths": ["/Users/x/a.pdf", "/Users/x/b.pdf"]}))
+    assert r["status"] == "refused"  # one invented path refuses the whole call
+    r = asyncio.run(ex.call("trash", {"paths": ["/Users/x/a.pdf"]}))
+    assert r["status"] == "needs_confirmation"
+
+
+def test_step_limit(tmp_path):
+    ran = []
+    ex = _ex(tmp_path, ran, max_steps=2)
+    for _ in range(3):
+        r = asyncio.run(ex.call("open_app", {}))
+    assert r["status"] == "refused" and "ask the user" in r["error"] and len(ran) == 2
+    ex.new_turn()
+    assert asyncio.run(ex.call("open_app", {}))["status"] == "done"
+
+
+def test_barge_in_kills_and_logs(tmp_path):
+    async def slow(args):
+        await asyncio.sleep(5)
+
+    ex = Executor([Tool("slow", "reversible", "", {}, slow)], tmp_path / "a.jsonl", "t")
+
+    async def go():
+        task = asyncio.create_task(ex.call("slow", {}))
+        await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(go())
+    assert '"killed"' in (tmp_path / "a.jsonl").read_text()
+
+
+def test_resolve_app():
+    apps = ["Visual Studio Code", "Google Chrome", "Notes", "Notion", "Terminal"]
+    assert resolve_app("VS Code", apps) == "Visual Studio Code"
+    assert resolve_app("chrome", apps) == "Google Chrome"
+    assert resolve_app("notes", apps) == "Notes"
+    assert resolve_app("terminl", apps) == "Terminal"
+    assert resolve_app("photoshop", apps) is None
+
+
+def test_tools_only_on_command_turns():
+    from bumblebee.agent.executor import wants_action
+
+    for said in ["VS Code खोलो", "github khol do", "pipecat google पे search करो", "ये file हटा दो"]:
+        assert wants_action(said), said
+    for said in ["और भाई क्या हाल है?", "ये function क्या करता है?", "explain करो"]:
+        assert not wants_action(said), said
+
+
+def test_malformed_tool_call_is_sampled_again():
+    """Groq fails the stream mid-way on a tool call missing an argument (APIError); the
+    wrapper re-requests once if nothing was streamed yet."""
+    from types import SimpleNamespace
+
+    import httpx
+    import openai
+
+    from bumblebee.providers import _retry_bad_tool_call
+
+    def chunk(content):
+        return SimpleNamespace(
+            choices=[SimpleNamespace(delta=SimpleNamespace(content=content, tool_calls=None))]
+        )
+
+    class Stream:
+        def __init__(self, chunks, fail=False):
+            self.chunks, self.fail, self.closed = chunks, fail, False
+
+        async def __aiter__(self):
+            for c in self.chunks:
+                yield c
+            if self.fail:
+                req = httpx.Request("POST", "https://x")
+                raise openai.APIError("tool call validation failed: missing 'name'", req, body=None)
+
+        async def close(self):
+            self.closed = True
+
+    async def again():
+        return Stream([chunk("ok")])
+
+    async def collect(first):
+        return [c.choices[0].delta.content async for c in _retry_bad_tool_call(first, again)]
+
+    first = Stream([chunk(None)], fail=True)
+    assert asyncio.run(collect(first)) == [None, "ok"] and first.closed
+    with pytest.raises(openai.APIError):  # text already spoken: don't double it
+        asyncio.run(collect(Stream([chunk("हाँ")], fail=True)))
+
+
+def test_confirm_gate_runs_on_yes_and_attaches_tools_on_commands(tmp_path):
+    from types import SimpleNamespace
+
+    from pipecat.processors.aggregators.llm_context import LLMContext
+    from pipecat.utils.types import NOT_GIVEN
+
+    from bumblebee.agent.executor import ConfirmGate
+
+    ran = []
+    ex = _ex(tmp_path, ran)
+    gate = ConfirmGate(ex)
+
+    async def turn(said):
+        ctx = LLMContext(
+            messages=[{"role": "user", "content": f"{said}\n\n<screen>app: X</screen>"}]
+        )
+        frame = SimpleNamespace(context=ctx)
+        ex.new_turn()
+        # the part of process_frame that matters, without a running pipeline
+        await gate._decide(frame)
+        return ctx
+
+    asyncio.run(ex.call("send", {"text": "kal milte hain"}))
+    ctx = asyncio.run(turn("हाँ भेज दो"))
+    assert ran == [{"text": "kal milte hain"}]
+    assert "<action>Done: ok</action>" in ctx.get_messages()[-1]["content"]
+    assert ctx.tools is not NOT_GIVEN  # "भेज" is a command word
+    assert asyncio.run(turn("और क्या हाल है")).tools is NOT_GIVEN

@@ -1,0 +1,258 @@
+"""The executor: the only code that acts on the Mac, and the gate in front of it (D-033).
+
+The LLM proposes actions through tool calls; this module decides what happens:
+- `read` / `reversible` tools run at once (open an app, open a URL);
+- `consequential` tools (send, delete, buy, post…) are *parked* with their arguments frozen.
+  The model gets back the readback to say ("2 files Trash में डाल दूँ?") and nothing runs.
+  The user's next turn is judged by `is_yes` (code, not the model) in `ConfirmGate`, which
+  runs the parked call on a clear yes and drops it on anything else, or after 20 s.
+- File tools only accept paths the user pointed at or selected (`allowed_files`).
+- Every step goes to `logs/actions.jsonl`. Barge-in cancels a running action (kill switch).
+"""
+
+import asyncio
+import json
+import re
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from loguru import logger
+from pipecat.frames.frames import Frame, LLMContextFrame
+from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+from pipecat.utils.types import NOT_GIVEN
+
+RISKS = ("read", "reversible", "consequential")
+
+# A clear yes: short, has one of these, and nothing from NO_WORDS. Everything else is no.
+YES_WORDS = {
+    "हाँ", "हां", "हा", "haan", "han", "haa", "yes", "yeah", "yep", "yup", "sure", "ok", "okay",
+    "ओके", "बिल्कुल", "ज़रूर", "जरूर", "theek", "ठीक",
+}  # fmt: skip
+YES_PHRASES = (
+    "कर दो",
+    "कर दीजिए",
+    "भेज दो",
+    "डाल दो",
+    "हटा दो",
+    "go ahead",
+    "do it",
+    "kar do",
+    "bhej do",
+)
+NO_WORDS = {
+    "नहीं", "नही", "ना", "मत", "रुको", "रुक", "ruko", "no", "nahi", "nahin", "mat", "stop", "wait",
+    "cancel", "लेकिन", "पर", "but", "रहने", "rehne", "छोड़ो", "chhodo", "क्या", "kya", "कौन", "किसको",
+}  # fmt: skip
+MAX_YES_WORDS = 6
+
+# Command words: only turns with one get the tool schemas (≈ 550 prompt tokens each request,
+# +37 %; Groq's free tier counts every token). Stems, so "खोलो/खोल दो/khol do" all match.
+ACTION_STEMS = (
+    "खोल", "khol", "open", "search", "सर्च", "गूगल", "google", "ढूँढ", "ढूंढ", "dhoondh",
+    "delete", "डिलीट", "हटा", "hata", "trash", "ट्रैश", "भेज", "bhej", "send", "launch",
+    "चालू", "chalu", "start", "merge", "मर्ज", "zip", "move", "मूव", "reminder", "रिमाइंडर",
+    "याद दिला", "yaad dila",
+)  # fmt: skip
+
+
+def wants_action(text: str) -> bool:
+    t = text.lower()
+    return any(s in t for s in ACTION_STEMS)
+
+
+def is_yes(text: str) -> bool:
+    """Strict, fail-closed: a false 'no' costs a repeat, a false 'yes' can send a message."""
+    t = text.strip().lower()
+    if not t or "?" in t:
+        return False
+    words = re.findall(r"[\wऀ-ॿ]+", t)
+    if not words or len(words) > MAX_YES_WORDS or any(w in NO_WORDS for w in words):
+        return False
+    return any(w in YES_WORDS for w in words) or any(p in t for p in YES_PHRASES)
+
+
+@dataclass
+class Tool:
+    name: str
+    risk: str  # read | reversible | consequential
+    description: str
+    params: dict  # JSON-schema properties
+    run: Callable[[dict], Awaitable[str]]  # → short result for the model
+    required: list[str] = field(default_factory=list)
+    readback: Callable[[dict], str] | None = None  # consequential: what to ask, in Hinglish
+    files_arg: str = ""  # name of an argument that must hold only pointed/selected files
+
+    def __post_init__(self):
+        assert self.risk in RISKS, self.risk
+        assert self.risk != "consequential" or self.readback, f"{self.name}: needs a readback"
+
+
+@dataclass
+class Pending:
+    tool: Tool
+    args: dict
+    ask: str
+    at: float
+
+
+class Executor:
+    def __init__(
+        self,
+        tools: list[Tool],
+        log_path: Path,
+        run_id: str = "",
+        dry_run: bool = False,
+        confirm_secs: float = 20.0,
+        max_steps: int = 6,
+    ):
+        self.tools = {t.name: t for t in tools}
+        self._log_path = log_path
+        self._run_id = run_id
+        self.dry_run = dry_run
+        self._confirm_secs = confirm_secs
+        self._max_steps = max_steps
+        self.allowed_files: list[str] = []  # set each turn by the screen injector
+        self.pending: Pending | None = None
+        self._steps = 0  # tool calls since the user last spoke
+
+    def new_turn(self):
+        self._steps = 0
+
+    def set_files(self, files: list[str]):
+        """Files the user just pointed at: the only paths file tools accept."""
+        self.allowed_files = files
+
+    async def call(self, name: str, args: dict) -> dict:
+        """A tool call from the model. Never raises: errors go back to the model as text."""
+        tool = self.tools.get(name)
+        if tool is None:
+            return self._log("refused", name, args, error="unknown tool")
+        self._steps += 1
+        if self._steps > self._max_steps:
+            return self._log("refused", name, args, error="step limit: ask the user what to do")
+        if tool.files_arg:
+            paths = args.get(tool.files_arg) or []
+            bad = [p for p in paths if p not in self.allowed_files]
+            if bad or not paths:
+                return self._log(
+                    "refused", name, args,
+                    error="only files the user pointed at or selected; ask them to point at them",
+                )  # fmt: skip
+        if tool.risk == "consequential":
+            ask = tool.readback(args)
+            self.pending = Pending(tool, dict(args), ask, time.monotonic())
+            self._log("proposed", name, args, ask=ask)
+            return {
+                "status": "needs_confirmation",
+                "say_exactly": ask,
+                "note": "Nothing was done. Ask this and stop; the app runs it only on a yes.",
+            }
+        return await self._run(tool, args)
+
+    async def decide(self, said: str) -> str:
+        """The user's turn after a readback: run the parked action on a clear yes. Returns a
+        note for the model ("" if nothing was parked)."""
+        p, self.pending = self.pending, None
+        if p is None:
+            return ""
+        if time.monotonic() - p.at > self._confirm_secs:
+            self._log("expired", p.tool.name, p.args)
+            return f"The earlier request ({p.ask}) timed out; nothing was done."
+        if not is_yes(said):
+            self._log("declined", p.tool.name, p.args, said=said[:80])
+            return f"Not confirmed, so nothing was done ({p.ask})."
+        self._log("confirmed", p.tool.name, p.args, said=said[:80])
+        r = await self._run(p.tool, p.args)
+        if r.get("status") == "done":
+            return f"Done: {r.get('result', '')}"
+        return f"Tried, but it failed: {r.get('error', '')}"
+
+    async def _run(self, tool: Tool, args: dict) -> dict:
+        if self.dry_run and tool.risk == "consequential":
+            return self._log("done", tool.name, args, result=f"(dry run) would {tool.name}")
+        t0 = time.perf_counter()
+        try:
+            result = await tool.run(args)
+        except asyncio.CancelledError:  # barge-in / kill switch: log, then let it cancel
+            self._log("killed", tool.name, args, ms=(time.perf_counter() - t0) * 1000)
+            raise
+        except Exception as e:
+            return self._log("failed", tool.name, args, error=str(e)[:200])
+        return self._log(
+            "done", tool.name, args, result=result, ms=(time.perf_counter() - t0) * 1000
+        )
+
+    def _log(self, event: str, name: str, args: dict, **extra) -> dict:
+        row = {"run": self._run_id, "ts": time.time(), "event": event, "tool": name, "args": args}
+        row |= {k: round(v, 1) if isinstance(v, float) else v for k, v in extra.items()}
+        try:
+            self._log_path.parent.mkdir(exist_ok=True)
+            with self._log_path.open("a") as f:  # a few hundred bytes, once per action
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError as e:
+            logger.warning(f"🛠️ actions log failed: {e}")
+        logger.info(f"🛠️ {event}: {name} {json.dumps(args, ensure_ascii=False)[:120]}")
+        if event == "done":
+            return {"status": "done", "result": extra.get("result", "")}
+        if event in ("refused", "failed"):
+            return {"status": event, "error": extra.get("error", "")}
+        return {"status": event}
+
+    def schemas(self):
+        from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
+        from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
+
+        return ToolsSchema(
+            standard_tools=[
+                FunctionSchema(
+                    name=t.name,
+                    description=t.description,
+                    properties=t.params,
+                    required=t.required,
+                )
+                for t in self.tools.values()
+            ]
+        )
+
+    def register(self, llm):
+        """One Pipecat handler per tool; interruption cancels it (the kill switch)."""
+
+        async def handler(params):
+            result = await self.call(params.function_name, dict(params.arguments or {}))
+            await params.result_callback(result)
+
+        for name in self.tools:
+            llm.register_function(name, handler, cancel_on_interruption=True)
+
+
+class ConfirmGate(FrameProcessor):
+    """Before the LLM: if an action is parked, the user's words decide it, in code. The
+    outcome is appended to their message as an <action> note for the reply."""
+
+    def __init__(self, executor: Executor):
+        super().__init__()
+        self._ex = executor
+        self._schemas = executor.schemas()
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, LLMContextFrame) and direction == FrameDirection.DOWNSTREAM:
+            self._ex.new_turn()
+            await self._decide(frame)
+        await self.push_frame(frame, direction)
+
+    async def _decide(self, frame):
+        msgs = frame.context.get_messages()
+        last = msgs[-1] if msgs else None
+        said = ""
+        if isinstance(last, dict) and last.get("role") == "user":
+            said = str(last.get("content", "")).split("\n\n<screen")[0]
+        frame.context.set_tools(self._schemas if wants_action(said) else NOT_GIVEN)
+        if self._ex.pending is not None and said:
+            note = await self._ex.decide(said)
+            if note:
+                last = dict(last)
+                last["content"] = f"{last['content']}\n\n<action>{note}</action>"
+                frame.context.set_messages([*msgs[:-1], last])

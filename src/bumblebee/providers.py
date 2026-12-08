@@ -60,6 +60,26 @@ def fallback_params(params: dict, c: dict) -> dict:
     return {**out, "model": c["model"], **openai_extra(c)}
 
 
+async def _retry_bad_tool_call(first, again):
+    """Groq checks tool calls server-side and fails the stream (APIError, mid-stream) when the
+    model leaves out a required argument: seen 1 in 7 probes. If nothing was streamed yet,
+    sample once more instead of going silent."""
+    started = False
+    try:
+        async for chunk in first:
+            d = chunk.choices[0].delta if chunk.choices else None
+            started = started or bool(d and (d.content or d.tool_calls))
+            yield chunk
+    except Exception as e:  # openai.APIError (openai is imported lazily in this module)
+        if started or type(e).__name__ != "APIError" or "tool call validation" not in str(e):
+            raise
+        logger.warning(f"🔁 Groq rejected a malformed tool call, sampling again: {str(e)[:120]}")
+        async for chunk in await again():
+            yield chunk
+    finally:
+        await first.close()
+
+
 def _groq_with_fallback(fallback: str, fb_cfg: dict):
     """GroqLLMService that answers a rate-limited turn from `fallback` instead of waiting.
 
@@ -93,8 +113,10 @@ def _groq_with_fallback(fallback: str, fb_cfg: dict):
             params = self.build_chat_completion_params(from_ctx)
             if time.monotonic() >= self._groq_back_at:
                 try:  # max_retries=0: a 429 comes back in ~100 ms instead of after a hidden wait
-                    return await self._client.with_options(max_retries=0).chat.completions.create(
-                        **params
+                    client = self._client.with_options(max_retries=0)
+                    first = await client.chat.completions.create(**params)
+                    return _retry_bad_tool_call(
+                        first, lambda: client.chat.completions.create(**params)
                     )
                 except openai.RateLimitError as e:
                     wait = float(e.response.headers.get("retry-after") or 10)
