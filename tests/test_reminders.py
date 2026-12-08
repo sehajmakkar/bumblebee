@@ -52,9 +52,7 @@ def test_bad_slots_fail(a):
 def test_spoken_when():
     assert spoken_when(datetime(2026, 12, 10, 17, 0), NOW) == "कल, 10 December, शाम 5 बजे"
     assert spoken_when(datetime(2026, 12, 9, 17, 0), NIGHT) == "आज, 9 December, शाम 5 बजे"
-    assert spoken_when(datetime(2026, 12, 11, 7, 30), NOW).startswith(
-        "शुक्रवार, 11 December, सुबह 7:30"
-    )
+    assert spoken_when(datetime(2026, 12, 11, 7, 30), NOW) == "परसों, 11 December, सुबह 7:30 बजे"
 
 
 def test_done_line_reads_the_result():
