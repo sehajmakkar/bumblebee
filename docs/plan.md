@@ -11,7 +11,7 @@ flowchart LR
     m1 --> m3["M3 · Computer-use depth<br/>AX · CDP · ask-human"]
     m2 --> m4["M4 · Hands-free<br/>wake word"]
     m3 --> m5["M5 · Memory"]
-    m2 --> m6["M6 · Installable app<br/>free install · keys · onboarding"]
+    m2 --> m6["M6 · Mac app<br/>Bumblebee.app · keys · onboarding"]
     m4 --> m7["M7 · Proof + public launch"]
     m5 --> m7
     m6 --> m7
@@ -27,32 +27,34 @@ Two lanes, one confirm gate: the **fast lane** (typed tools, < 1 s) stays for th
 | M3 | Computer-use depth | Tier 2 Accessibility clicking/typing (task 5: circle the error → explain → type the fix); browser CDP (task 6: draft and send only after a spoken yes, test account only); ask the human when stuck; vision click as the last tier | the 6 original tasks each ≥ 8/10 in the eval harness |
 | M4 | Hands-free | "bumblebee" wake word (Porcupine, or openWakeWord if the licence doesn't fit distribution), hotkey kept as fallback | false accepts per hour of normal use + miss rate over 20 tries |
 | M5 | Memory | preferences, people/contacts, recent files and tasks ("woh PDF" means the one from earlier), session summaries | recall eval: right referent on ≥ 8/10 follow-ups |
-| M6 | **Installable app** (D-039) | **Free first:** one-line install from GitHub (`uv tool install git+…` or a `curl … | sh` script that installs uv too), then `bumblebee` runs it; the window is drawn by the Python core itself (pyobjc `NSPanel`/`WKWebView`), so there is no separate binary to sign. Onboarding (permissions, keys, mic check), keys in Keychain, not `.env`. Ship only runtime deps (torch/mlx are pulled in by `mlx-whisper`, benchmark-only: ≈ 0.8 GB of the 1.4 GB venv). **Later, if non-developers want it:** a signed + notarized DMG ($99/yr Apple Developer ID) | fresh Mac → first spoken reply in < 5 min with the free install; install size measured |
+| M6 | **Installable app** (D-039) | **A real Mac app, free:** `Bumblebee.app` (Python core + deps bundled, built in GitHub Actions, signed with a free self-signed certificate) in `/Applications`, with a menu-bar icon, the floating window, launch at login, and its own permissions. Two ways to get it: download the zip and click **Open Anyway** once, or paste one install line that puts the app in Applications with no warning. After that, no terminal. Onboarding (permissions, keys, mic check), keys in Keychain. Ship only runtime deps (torch/mlx come from `mlx-whisper`, benchmark-only). **Later, on demand:** Developer ID signing + notarization ($99/yr) removes the one-time warning | fresh Mac → first spoken reply in < 5 min; app size measured; permissions survive an update |
 | M7 | Proof + public launch | eval results for both lanes; STT benchmark scored (Sarvam vs Deepgram vs Whisper); latency + barge-in write-up; README with numbers; demo video built around "ask it anything", recorded from the visual app | published when M1 and M3 evals pass and M6 installs clean |
 
 ## How users get it (D-039, proposed)
 
+Users get a **normal Mac app**: `Bumblebee.app` in Applications, a menu-bar icon, the floating window, launch at login. The terminal is only for contributors.
+
 ```mermaid
 flowchart LR
-    gh["GitHub<br/>open source"] -->|"stage 0 · free<br/>one-line install"| core["Python core + its own window<br/>Pipecat · tools · agent · pyobjc UI"]
-    gh -.->|"later · $99/yr<br/>signed + notarized DMG"| core
-    core --> local["On device<br/>VPIO · Silero VAD · Smart Turn<br/>wake word · AX/AppleScript"]
-    core -->|"user's own keys"| apis["Cloud APIs<br/>Sarvam · Groq · Cartesia · agent brain"]
-    core -.->|"on demand · sign-in"| relay["Our relay<br/>holds keys · meters use"] -.-> apis
-    core -.->|"optional · offline"| models["Local models<br/>MLX Whisper · small LLM · local TTS"]
+    ci["GitHub Actions<br/>build + self-signed cert"] --> rel["GitHub Releases<br/>Bumblebee.zip"]
+    rel -->|"A · browser download<br/>Open Anyway once"| app["/Applications/Bumblebee.app<br/>menu bar · window · own permissions"]
+    rel -->|"B · one install line<br/>no warning"| app
+    app --> local["On device<br/>VPIO · VAD · Smart Turn · wake word · AX/AppleScript"]
+    app -->|"user's own keys<br/>(Keychain)"| apis["Cloud APIs<br/>Sarvam · Groq · Cartesia · agent brain"]
+    rel -.->|"later · $99/yr"| dmg["Notarized DMG<br/>no warning at all"]
 ```
 
-**How you install it (all free except the last):**
+| Way | What the user does | Warning | Cost |
+|---|---|---|---|
+| **A · Download the zip** | download from the site / GitHub, drag to Applications, open, System Settings → Privacy & Security → **Open Anyway** (once; macOS 15 removed the right-click → Open shortcut) | once, "unidentified developer" | free |
+| **B · One install line** | paste `curl -LsSf https://…/install.sh \| sh` in Terminal once; it downloads the same zip into Applications and opens it. Files fetched by curl aren't quarantined, so Gatekeeper doesn't ask | none | free |
+| Run from source | `git clone`, `uv sync`, `uv run bumblebee` | none | free (contributors) |
+| Notarized DMG | double-click | none | $99/yr, only on demand |
 
-| Way | What the user does | Gatekeeper | Permissions | For |
-|---|---|---|---|---|
-| **One-line install** (default) | `curl -LsSf …/install.sh \| sh` or `uv tool install git+https://github.com/…`, then `bumblebee` | no warning: a terminal download isn't quarantined | granted to their terminal app (mic, Accessibility, Screen Recording) | developers, the first users |
-| Run from source | `git clone`, `uv sync`, `uv run bumblebee` | none | same as above | contributors |
-| Unsigned `.app` in a zip (GitHub Releases) | download, try to open, then System Settings → Privacy & Security → **Open Anyway** (macOS 15 removed the right-click → Open shortcut) | "unidentified developer" warning once | ad-hoc signed apps lose permissions on every update; a free **self-signed certificate** keeps the identity stable so they survive | people who want a Dock icon and no terminal |
-| Signed + notarized DMG | double-click | clean | stable | non-developers; only when there's demand ($99/yr) |
-
-- **The window lives in the Python core** (pyobjc `NSPanel`, possibly a `WKWebView` for the transcript/activity feed), not a separate Swift app, so every free path above shows the visual UI. A Swift shell comes back only with the signed DMG.
-- **Models and APIs:** on-device for VAD, turn detection, echo cancellation, wake word and app control; users bring their own API keys for the cloud parts (stored in the Keychain). Our keys are **never** shipped in the app. A hosted relay (sign-in, metering) and an offline mode with local models come only on demand, and offline only after it passes our STT benchmark.
+- **The app is built in CI:** the Python core and its runtime deps are bundled into `Bumblebee.app` (PyInstaller or Briefcase, to be chosen), with a `pyobjc` menu-bar item (`NSStatusItem`) and window (`NSPanel`). No Swift needed.
+- **Permissions belong to Bumblebee, not the terminal.** The app is signed with a free **self-signed certificate** kept in CI, so macOS recognises it as the same app after each update and its permissions survive. (An ad-hoc signed app looks new after every update and loses them.)
+- **Trust:** both free ways skip Apple's malware scan, so the code being open, the build being reproducible in public CI, and a checksum on each release are what users rely on.
+- **Keys and models:** on-device for VAD, turn detection, echo cancellation, wake word and app control; users bring their own API keys (Keychain). Our keys are **never** shipped in the app. A hosted relay (sign-in, metering) and an offline mode with local models come only on demand, offline only after it passes our STT benchmark.
 - **Not the Mac App Store:** its sandbox blocks controlling other apps, which is the whole product.
 
 ---
