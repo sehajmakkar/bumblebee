@@ -93,6 +93,21 @@ body {
   outline-offset: 3px;
 }
 
+/* Black marble wall of the dark rooms. On a desktop it is fixed, so every dark
+   room is one continuous wall. Phones scroll it with the page: a fixed
+   full-screen background makes them repaint the whole screen on every frame. */
+.marble-wall {
+  background-image: linear-gradient(rgb(10 11 13 / 0.45), rgb(10 11 13 / 0.45)), url("../assets/marble/texture-dark.jpg");
+  background-size: cover;
+  background-position: center;
+}
+@media (min-width: 768px) {
+  .marble-wall { background-attachment: fixed; }
+}
+@media (max-width: 767px) {
+  .marble-wall { background-size: auto 900px; background-repeat: repeat; }
+}
+
 /* Faint engineering grid for section backgrounds. */
 .grid-bg {
   background-image:

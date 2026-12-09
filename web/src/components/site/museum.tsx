@@ -8,13 +8,7 @@ import Image, { type StaticImageData } from "next/image";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Check, Hand, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  GlassAccordion,
-  GlassAccordionContent,
-  GlassAccordionItem,
-  GlassAccordionTrigger,
-} from "@/components/liquid-glass/glass-accordion";
-import { brand, exhibits, faqs, measured } from "@/config/site";
+import { brand, exhibits, measured } from "@/config/site";
 import bust from "@/assets/marble/bust-voice.jpg";
 import hall from "@/assets/marble/hall.jpg";
 import handPoint from "@/assets/marble/hand-point.jpg";
@@ -22,81 +16,17 @@ import handStop from "@/assets/marble/hand-stop.jpg";
 import robotLook from "@/assets/marble/robot-look.jpg";
 import scales from "@/assets/marble/scales.jpg";
 import texture from "@/assets/marble/texture.jpg";
-import textureDark from "@/assets/marble/texture-dark.jpg";
 import thinker from "@/assets/marble/thinker.jpg";
 import { displayName, useAssistant } from "../assistant-provider";
 import { MacWindow, NODE_EADDRINUSE, PROMPT, TERM_FONT } from "./mac";
+import { useWide } from "../use-wide";
+import { Faq } from "./faq";
 import { Logo } from "./hero";
+import { EASE, GLASS, Reveal, Room, WALL } from "./room";
 import { WaitlistForm } from "./waitlist-form";
 
-const EASE = [0.16, 1, 0.3, 1] as const;
 const MARBLE = `url(${texture.src})`;
-// Black marble (Nero Marquina) for the dark rooms. Fixed, so every dark room is
-// one continuous wall you scroll past.
-const WALL: React.CSSProperties = {
-  backgroundImage: `linear-gradient(rgb(10 11 13 / 0.45), rgb(10 11 13 / 0.45)), url(${textureDark.src})`,
-  backgroundSize: "cover",
-  backgroundPosition: "center",
-  backgroundAttachment: "fixed",
-};
-// A pane of glass over the black marble.
-const GLASS = "rounded-[24px] border border-white/[0.09] bg-[#0d0e10]/70 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-md";
-
 /* ---------------- shared pieces ---------------- */
-
-function Reveal({ children, className, delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.div
-      className={className}
-      initial={reduce ? false : { opacity: 0, y: 28, filter: "blur(10px)" }}
-      whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-      viewport={{ once: true, margin: "-80px" }}
-      transition={{ duration: 0.9, ease: EASE, delay }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-// "Room III" + a two-tone title like the hero: the first half bright, the
-// second half dimmed (white/50 on dark, ink/40 on stone).
-function Room({
-  id,
-  no,
-  name,
-  title,
-  accent,
-  children,
-  light = false,
-}: {
-  id: string;
-  no: string;
-  name: string;
-  title: string;
-  accent: string;
-  children?: React.ReactNode;
-  light?: boolean;
-}) {
-  return (
-    <Reveal>
-      <div id={id} className="scroll-mt-16">
-        <p className={`flex items-center gap-3 font-mono text-[11.5px] uppercase tracking-[0.2em] ${light ? "text-ink/55" : "text-fg-3"}`}>
-          <span>Room {no}</span>
-          <span className={`h-px w-8 ${light ? "bg-ink/25" : "bg-white/20"}`} />
-          <span>{name}</span>
-        </p>
-        <h2 className={`mt-5 max-w-4xl text-[clamp(34px,4.6vw,64px)] font-medium leading-[1.02] tracking-[-0.04em] ${light ? "text-ink" : ""}`}>
-          {title}{" "}
-          <span className={light ? "text-ink/40" : "text-white/50"}>
-            {accent}
-          </span>
-        </h2>
-        {children && <div className={`mt-5 max-w-2xl text-[16.5px] leading-relaxed ${light ? "text-ink/70" : "text-fg-2"}`}>{children}</div>}
-      </div>
-    </Reveal>
-  );
-}
 
 // The ivory exhibit label that sits on every piece.
 function Plaque({ no, title, line, stat, statNote, isNew, compact, className = "" }: {
@@ -210,9 +140,9 @@ const pieces: Piece[] = [
 
 export function Collection() {
   return (
-    <section className="relative isolate py-24 md:py-32" style={WALL}>
+    <section className={`relative isolate py-24 md:py-32 ${WALL}`}>
       <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
-        <Room id="collection" no="I" name="The collection" title="Six pieces of one agent." accent="All of them listening.">
+        <Room id="collection" no="I" name="The collection" title="Seven pieces of one agent." accent="All of them listening.">
           Each piece below is a part of {brand.name} that runs on a Mac today. Hover one to see it at work. The numbers come
           from logged turns, not slides.
         </Room>
@@ -224,7 +154,7 @@ export function Collection() {
             </Reveal>
           ))}
           <Reveal delay={0.3} className="col-span-2">
-            <Studio />
+            <Hands />
           </Reveal>
         </div>
       </div>
@@ -353,29 +283,31 @@ function LiveLayer({ kind, on, hex }: { kind: Live; on: boolean; hex: string }) 
   );
 }
 
-// The one tile that isn't finished: an unpolished marble slab, honestly labelled.
-function Studio() {
+// The newest piece, on white marble: it leads to Room V.
+function Hands() {
   return (
-    <div className="relative h-full overflow-hidden rounded-[22px] bg-stone text-ink" style={{ backgroundImage: MARBLE, backgroundSize: "cover" }}>
+    <a
+      href="#actions"
+      className="group relative block h-full overflow-hidden rounded-[22px] bg-stone text-ink"
+      style={{ backgroundImage: MARBLE, backgroundSize: "cover" }}
+    >
       <div className="absolute inset-0 bg-[linear-gradient(110deg,rgb(236_232_225/0.92),rgb(236_232_225/0.55))]" />
       <div className="relative flex h-full flex-col p-5 md:p-7">
         <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.18em] text-ink/55">
-          <span>No. 7 · in the studio</span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-1.5 animate-pulse rounded-full bg-ink/60" /> being carved
-          </span>
+          <span>No. 7 · The Hands</span>
+          <span className="rounded-full bg-ink px-1.5 py-px text-[9px] tracking-[0.14em] text-stone">New</span>
         </div>
         <div className="mt-auto">
-          <div className="text-[clamp(28px,2.8vw,40px)] font-medium leading-[1] tracking-[-0.045em]">
-            Actions, <span className="text-ink/45">next.</span>
+          <div className="text-[clamp(26px,2.8vw,40px)] font-medium leading-[1] tracking-[-0.045em]">
+            Say it. <span className="text-ink/45">It gets done.</span>
           </div>
-          <p className="mt-3 max-w-md text-[14px] leading-relaxed text-ink/70">
-            Open the app, find the file, merge the PDFs you pointed at, send the message once you&apos;ve said “haan”. Six
-            tasks, each with an eval, before it ships.
+          <p className="mt-3 flex max-w-md items-end justify-between gap-4 text-[14px] leading-relaxed text-ink/70">
+            <span>Apps, reminders, files, searches, and a background agent for the longer jobs.</span>
+            <ArrowRight className="mb-1 size-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
           </p>
         </div>
       </div>
-    </div>
+    </a>
   );
 }
 
@@ -418,6 +350,8 @@ function gestureRow(p: Pointed) {
   row.chars = chars;
   row.files = 0;
   row.hit_ms = p.hitMs;
+  row.source = chars ? (p.gesture === "circle" ? "ocr" : "lines") : null;
+  row.lines = p.lines.length;
   row.used = true;
   // Python's json writes floats with a decimal point (0.0, not 0)
   const val = (k: string, v: unknown) =>
@@ -551,14 +485,15 @@ export function Pointing() {
       <div className="relative mx-auto grid max-w-[1320px] gap-12 px-5 py-24 md:px-[4vw] md:py-32 lg:grid-cols-[0.8fr_1.2fr] lg:items-center [&>*]:min-w-0">
         <div>
           <Room id="pointing" no="II" name="Pointing" title="Point at it." accent="Then just say “ye”." light>
-            You don&apos;t read the error out loud. Circle it with your mouse, or rest the cursor on it, and ask. {n} reads the
-            text under the circle, a file in Finder, or a crop of the screen, and treats that as what you meant.
+            You don&apos;t read the error out loud. Circle it with your mouse, or rest the cursor on it, and ask. {n} reads
+            what&apos;s inside the circle and takes that as what you meant.
           </Room>
           <Reveal delay={0.1}>
             <ul className="mt-8 space-y-2.5 text-[14px] text-ink/70">
               {[
                 ["Circle", "a loop drawn around anything, in any app"],
                 ["Dwell", "rest the cursor on one line for a moment"],
+                ["Select", "highlight text or files, and “ye” means those"],
                 ["No circle hit", "it asks about the whole window instead"],
               ].map(([k, v]) => (
                 <li key={k} className="flex gap-3">
@@ -670,9 +605,11 @@ export function Pointing() {
 
 /* ---------------- Room III · one turn, frame by frame ---------------- */
 
-// One looping clock per live exhibit. Runs only while the exhibit is on screen.
+// One clock per live exhibit, running only while it is on screen. It loops on a
+// desktop; on a phone it plays once and rests on its last frame.
 function useLoop(ref: React.RefObject<HTMLElement | null>, length: number, still: number) {
   const reduce = useReducedMotion();
+  const wide = useWide();
   const [t, setT] = useState(still);
   useEffect(() => {
     if (reduce) {
@@ -691,7 +628,8 @@ function useLoop(ref: React.RefObject<HTMLElement | null>, length: number, still
       last = now;
       if (now - shown > 30) {
         shown = now;
-        setT(elapsed % length);
+        setT(wide ? elapsed % length : Math.min(elapsed, length - 1));
+        if (!wide && elapsed >= length) return;
       }
       raf = requestAnimationFrame(tick);
     };
@@ -700,7 +638,7 @@ function useLoop(ref: React.RefObject<HTMLElement | null>, length: number, still
       io.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, [reduce, ref, length, still]);
+  }, [reduce, wide, ref, length, still]);
   return t;
 }
 
@@ -739,7 +677,7 @@ export function Turn() {
   const speaking = ms >= total;
 
   return (
-    <section className="relative isolate py-24 md:py-32" style={WALL}>
+    <section className={`relative isolate py-24 md:py-32 ${WALL}`}>
       <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
         <Room id="architecture" no="III" name="Architecture" title="One spoken turn," accent="frame by frame.">
           From your last word to {n}&apos;s first: six stages, each one streaming into the next. This is the median turn from
@@ -877,7 +815,7 @@ function WaveSpan({ from, to, seed, color, live }: { from: number; to: number; s
 
 export function Listening() {
   return (
-    <section className="relative isolate py-24 md:py-32" style={WALL}>
+    <section className={`relative isolate py-24 md:py-32 ${WALL}`}>
       <div className="mx-auto max-w-[1320px] px-5 md:px-[4vw]">
         <div className="grid gap-10 lg:grid-cols-[1fr_1.35fr] lg:items-end [&>*]:min-w-0">
           <Room id="listening" no="IV" name="Listening" title="It waits through “matlab…”" accent="and stops when you talk.">
@@ -1109,18 +1047,11 @@ function BargeIn() {
 
 export function Visitors() {
   return (
-    <section className="relative isolate overflow-hidden py-24 md:py-32" style={WALL}>
+    <section className={`relative isolate overflow-hidden py-24 md:py-32 ${WALL}`}>
       <div className="relative mx-auto grid max-w-[1320px] gap-10 px-5 md:grid-cols-[1fr_1.5fr] md:px-[4vw] [&>*]:min-w-0">
-        <Room id="faq" no="V" name="Visitor information" title="Questions," accent="answered." />
+        <Room id="faq" no="VI" name="Visitor information" title="Questions," accent="answered." />
         <Reveal delay={0.08}>
-          <GlassAccordion variant="tiles" className="w-full">
-            {faqs.map((f) => (
-              <GlassAccordionItem key={f.q} value={f.q}>
-                <GlassAccordionTrigger>{f.q}</GlassAccordionTrigger>
-                <GlassAccordionContent>{f.a}</GlassAccordionContent>
-              </GlassAccordionItem>
-            ))}
-          </GlassAccordion>
+          <Faq />
         </Reveal>
       </div>
     </section>

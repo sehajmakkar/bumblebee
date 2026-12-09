@@ -43,33 +43,48 @@ export const exhibits = {
   pointing: { value: "13 / 14", note: "circles and dwells detected in the first live test", when: "Dec 8" },
 };
 
+// What it does today. Sources: docs/analysis/2026-12-09-*.md and 2026-12-10-agent-lane-evals.md.
+export const actions = {
+  agent: { value: "31 / 32", note: "test jobs done right, median 10.7 s each · Dec 10, on test files" },
+  turn: { value: "1.29 s", note: "from your last word to “done”, median of 4 · was 2.20 s" },
+  quick: [
+    { say: "Notes kholo", does: "opens or quits any app", ms: "117 ms" },
+    { say: "event loop ke docs dhoondo", does: "searches Google or opens a site", ms: "68 ms" },
+    { say: "5 minute mein yaad dilana", does: "sets a reminder", ms: "232 ms" },
+    { say: "isko delete kar do", does: "asks first, then moves it to the Trash", ms: "181 ms" },
+    { say: "in PDFs ko merge karo", does: "one new PDF, originals untouched", ms: "new" },
+    { say: "Delhi ka mausam kaisa hai?", does: "looks up weather and news", ms: "testing" },
+  ],
+  rules: [
+    { k: "It asks first.", v: "Nothing goes to the Trash without your spoken “haan”, and a no is final." },
+    { k: "It works in a sandbox.", v: "The agent's scripts have no internet and can't touch your originals." },
+    { k: "“Ruko” stops it.", v: "Say it any time, even in the middle of a job." },
+  ],
+};
+
 export const faqs = [
   {
-    q: "Which Macs does it run on?",
-    a: "Apple silicon Macs on a recent macOS. It asks for microphone and Accessibility permission the first time it needs each one.",
-  },
-  {
-    q: "Do I have to speak Hinglish?",
-    a: "No. Hindi, English or any mix of the two. Speak only English and it answers only in English.",
+    q: "What can it do today?",
+    a: "Talk with you in Hinglish, read what's on your screen, open apps, search, set reminders, handle files, and run longer jobs in the background. Clicking inside apps comes next.",
   },
   {
     q: "Can it do something I didn't ask for?",
-    a: "Not anything that matters. Sending, deleting, buying, posting and changing settings always wait for a spoken yes, and the check lives in the code that runs the action, not only in the prompt. Silence counts as no. Say “ruko” and it drops whatever it's doing.",
+    a: "Nothing that matters. Anything that deletes, sends or buys waits for your spoken yes. Silence means no, and “ruko” stops it.",
   },
   {
     q: "What does it see on my screen?",
-    a: "Only what your question needs: the app in front, the window title, your selection, the accessibility tree, and a look at the window under your pointer when you ask about the screen. Text on screen is something to read, never an instruction.",
+    a: "Only what your question needs: the window you're in, what you've selected or circled. Text on screen is never treated as a command.",
   },
   {
-    q: "What is pointing?",
-    a: "Circle something with your mouse, or rest the cursor on it, while you say “ye” or “isko”. It reads what is under the circle (text, a file in Finder, or a crop of the screen) and treats that as what you meant. It needs no extra permission to track the cursor.",
+    q: "Do I have to speak Hinglish?",
+    a: "No. Hindi, English or any mix works.",
   },
   {
-    q: "Can I really call it anything?",
-    a: "Yes. The name you give it is its wake word, and the cursor colour is yours too. Change either whenever you like.",
+    q: "Which Macs does it run on?",
+    a: "Apple silicon Macs on a recent macOS.",
   },
   {
     q: "When can I use it?",
-    a: "It's being built in public right now. The waitlist gets the first builds.",
+    a: "It's still being built. The waitlist gets the first version.",
   },
 ];

@@ -1,4 +1,5 @@
 import { AssistantProvider } from "@/components/assistant-provider";
+import { Actions } from "@/components/site/actions";
 import { Hero } from "@/components/site/hero";
 import { Collection, Finale, Listening, Pointing, Turn, Visitors } from "@/components/site/museum";
 
@@ -12,6 +13,7 @@ export default function Home() {
         <Pointing />
         <Turn />
         <Listening />
+        <Actions />
         <Visitors />
       </main>
       <Finale />

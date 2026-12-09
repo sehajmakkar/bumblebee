@@ -117,7 +117,7 @@ export function Hero({ art = "caravaggio" }: { art?: HeroArt }) {
         <div className="mt-12 md:mt-16">
           <Stage />
           <p className="mt-4 text-center text-[13px] leading-relaxed text-fg-3">
-            The computer-use half is being built now; this shows the behaviour it ships with. Timings are p50s from our logs ({measured.when}).
+            Apps, files, reminders and background jobs work today. Clicking inside apps, like sending this message, is being built. Timings are p50s from our logs ({measured.when}).
           </p>
         </div>
       </div>
