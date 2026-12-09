@@ -325,6 +325,67 @@ def _reminder_done(args: dict, result: str = "") -> str:
     return f"{spoken_when(when, datetime.now())} '{args.get('title', '')}' याद दिला दूँगा।"
 
 
+# --- Merge PDFs (task 2, D-037): only files the user chose, never overwrite -------------
+
+
+def _natural(name: str) -> list:
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
+
+
+def pdf_order(paths: list) -> list[Path]:
+    """The PDFs among the chosen files, in natural name order ("2.pdf" before "10.pdf"):
+    Finder's selection order is not the click order, so we sort and say the order back."""
+    pdfs = [Path(str(p)) for p in paths if str(p).lower().endswith(".pdf")]
+    return sorted(pdfs, key=lambda f: _natural(f.name))
+
+
+def _free_name(folder: Path, stem: str = "merged") -> Path:
+    out, n = folder / f"{stem}.pdf", 2
+    while out.exists():
+        out, n = folder / f"{stem} {n}.pdf", n + 1
+    return out
+
+
+def _merge(files: list[Path], out: Path) -> int:
+    from Foundation import NSURL
+    from Quartz import PDFDocument
+
+    merged = PDFDocument.alloc().init()
+    for f in files:
+        doc = PDFDocument.alloc().initWithURL_(NSURL.fileURLWithPath_(str(f)))
+        if doc is None:
+            raise RuntimeError(f"can't read {f.name} as a PDF")
+        if doc.isLocked():  # never ask for a password: hand it back to the human
+            raise RuntimeError(f"{f.name} is password-protected")
+        for i in range(doc.pageCount()):
+            merged.insertPage_atIndex_(doc.pageAtIndex_(i).copy(), merged.pageCount())
+    if not merged.writeToFile_(str(out)):
+        raise RuntimeError(f"couldn't write {out.name}")
+    return merged.pageCount()
+
+
+async def merge_pdfs(args: dict) -> str:
+    files = pdf_order(_as_posix_files(args.get("paths") or []))
+    if len(files) < 2:
+        raise RuntimeError("select at least 2 PDFs in Finder (non-PDF files are skipped)")
+    out = _free_name(files[0].parent)
+    pages = await asyncio.to_thread(_merge, files, out)
+    order = ", ".join(f.name for f in files)
+    return (
+        f"merged {len(files)} PDFs ({order}) into '{out.name}', {pages} pages, originals untouched"
+    )
+
+
+def _merge_done(args: dict, result: str = "") -> str:
+    m = re.search(r"into '([^']+)'", result)
+    out = Path(m[1]).stem if m else "merged"
+    names = [f.stem for f in pdf_order(args.get("paths") or [])]
+    if len(names) <= 3:
+        what = ", फिर ".join(f"'{n}'" for n in names)
+        return f"{what} जोड़ के '{out}' बना दी, उसी folder में।"
+    return f"{len(names)} PDFs नाम के order में जोड़ के '{out}' बना दी, उसी folder में।"
+
+
 def default_tools() -> list[Tool]:
     # Descriptions are sent on every request (tokens, Groq TPM): keep them short.
     only_asked = "Only when the user asks you to do it, not when they ask about it."
@@ -375,5 +436,12 @@ def default_tools() -> list[Tool]:
                 "in_minutes": {"type": "integer", "description": "for '10 मिनट बाद'"},
             },
             add_reminder, required=["title"], said_done=_reminder_done,
+        ),
+        Tool(
+            "merge_pdfs", "reversible",
+            "Merge the PDFs the user selected in Finder or points at into one new PDF next to "
+            f"them. Leave paths out: the app finds them. {only_asked}",
+            {"paths": {"type": "array", "items": {"type": "string"}}},
+            merge_pdfs, files_arg="paths", said_done=_merge_done,
         ),
     ]  # fmt: skip

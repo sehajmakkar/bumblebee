@@ -56,8 +56,9 @@ _WORD = re.compile(r"[\wऀ-ॣ०-ॿ]+")
 ACTION_STEMS = (
     "खोल", "khol", "open", "search", "सर्च", "गूगल", "google", "ढूँढ", "ढूंढ", "dhoondh",
     "delete", "डिलीट", "हटा", "hata", "trash", "ट्रैश", "भेज", "bhej", "send", "launch",
-    "चालू", "chalu", "start", "merge", "मर्ज", "zip", "move", "मूव", "reminder", "रिमाइंडर",
-    "याद दिला", "yaad dila", "बंद", "band kar", "close", "quit",
+    "चालू", "chalu", "start", "merge", "मर्ज", "जोड़", "combine",
+    "zip", "move", "मूव", "reminder", "रिमाइंडर", "याद दिला", "yaad dila",
+    "बंद", "band kar", "close", "quit",
 )  # fmt: skip
 
 
