@@ -7,12 +7,14 @@
 ```mermaid
 flowchart LR
     m0["M0 · Close v1 loose ends"] --> m1["M1 · General agent lane<br/>do_task(goal)"]
-    m1 --> m2["M2 · Task status UI<br/>+ spoken progress"]
+    m1 --> m2["M2 · Visual app<br/>live transcript · agent activity"]
     m1 --> m3["M3 · Computer-use depth<br/>AX · CDP · ask-human"]
     m2 --> m4["M4 · Hands-free<br/>wake word"]
     m3 --> m5["M5 · Memory"]
-    m4 --> m6["M6 · Proof + public launch"]
-    m5 --> m6
+    m2 --> m6["M6 · Installable app<br/>signed DMG · keys · onboarding"]
+    m4 --> m7["M7 · Proof + public launch"]
+    m5 --> m7
+    m6 --> m7
 ```
 
 Two lanes, one confirm gate: the **fast lane** (typed tools, < 1 s) stays for the common actions; the **agent lane** (a background coding agent in a sandbox) handles everything else. Consequential steps in either lane go through the same spoken yes/no.
@@ -21,14 +23,29 @@ Two lanes, one confirm gate: the **fast lane** (typed tools, < 1 s) stays for th
 |---|---|---|---|
 | M0 | Close v1 loose ends | live test of `merge_pdfs`; C-035 (vision on "screenshot"); shorter trash file-name lines; tool turns missing from `turns.jsonl`; C-034 decision (Groq paid tier or token diet) | merge works live; tool-turn V2V p50/p95 on Groq only, no Cerebras answers |
 | M1 | **General agent lane** | crash lesson first; `do_task(goal)` tool; background agent (brain: Claude Agent SDK, open choice); macOS sandbox (writes only to a scratch dir and next to chosen files, originals read-only); permission hook → `ConfirmGate`; kill switch kills the process; every step to `logs/actions.jsonl`; **"anything" eval set** of ~15 goals (compress a PDF, LinkedIn draft into Notes, resize images, convert a file, rename a batch…) run against test files | ≥ 12/15 goals done; 0 unconfirmed consequential steps; kill switch < 1 s; time-to-done p50/p95 per goal |
-| M2 | Task status UI | menu-bar / top-right indicator listing running tasks (the Clicky feel); spoken start, progress on long tasks, spoken result; you can keep talking while it works; agent cursor ring as the action preview (D-033) | indicator shows within 200 ms of `do_task`; talk turns stay < 1 s p50 while a task runs |
+| M2 | **Visual app** | one **event stream** out of the Python core (Pipecat 1.17 ships the RTVI protocol: `user-transcription`, `bot-output`, `llm-function-call-*`, `ui-job-group`…) over a local WebSocket, plus our own task events. A floating window (top-right, never steals focus): live waveform, **your words as you speak**, the reply text, an **agent activity feed** (each step, the script it wrote, files touched, result), a **confirm card** ("भेज दूँ?" with yes/no as a backup to voice), a stop button. Agent cursor ring on screen for click actions (D-033). Terminal logs stay for debugging | first transcript word on screen ≤ 100 ms after STT emits it; V2V p50/p95 unchanged with the window open; you can watch a whole `do_task` run step by step |
 | M3 | Computer-use depth | Tier 2 Accessibility clicking/typing (task 5: circle the error → explain → type the fix); browser CDP (task 6: draft and send only after a spoken yes, test account only); ask the human when stuck; vision click as the last tier | the 6 original tasks each ≥ 8/10 in the eval harness |
-| M4 | Hands-free | "bumblebee" wake word (Porcupine), hotkey kept as fallback | false accepts per hour of normal use + miss rate over 20 tries |
+| M4 | Hands-free | "bumblebee" wake word (Porcupine, or openWakeWord if the licence doesn't fit distribution), hotkey kept as fallback | false accepts per hour of normal use + miss rate over 20 tries |
 | M5 | Memory | preferences, people/contacts, recent files and tasks ("woh PDF" means the one from earlier), session summaries | recall eval: right referent on ≥ 8/10 follow-ups |
-| M6 | Proof + public launch | eval harness results for both lanes; STT benchmark scored (Sarvam vs Deepgram vs Whisper); latency + barge-in write-up; README with numbers; demo video built around "ask it anything" | published when M1 and M3 evals pass |
+| M6 | **Installable app** (D-039) | Swift app shell (UI + owns the macOS permissions) with the Python core bundled as a helper; signed with Developer ID + notarized → DMG; first-run onboarding (permissions, keys, mic check); keys in Keychain, not `.env`; auto-update (Sparkle); ship only runtime deps (torch/mlx are pulled in by `mlx-whisper`, benchmark-only: ≈ 0.8 GB of the 1.4 GB venv) | fresh Mac → first spoken reply in < 5 min; DMG size measured; Gatekeeper opens it with no warning |
+| M7 | Proof + public launch | eval results for both lanes; STT benchmark scored (Sarvam vs Deepgram vs Whisper); latency + barge-in write-up; README with numbers; demo video built around "ask it anything", recorded from the visual app | published when M1 and M3 evals pass and M6 installs clean |
 
-**Kept from the sprint:** the five measured things in CLAUDE.md, learning mode (crash lesson → concept note before each new concept), analysis records, decisions and challenges logs.
-**Open choices:** the agent brain (Claude Agent SDK vs Gemini; Claude is the recommendation, needs an Anthropic key in `.env`); C-034 Groq tier.
+## How users get it (D-039, proposed)
+
+```mermaid
+flowchart LR
+    dmg["Bumblebee.dmg<br/>signed + notarized"] --> app["Swift app<br/>window · permissions · Keychain"]
+    app <-->|"local WebSocket<br/>events + commands"| core["Python core<br/>Pipecat · tools · agent"]
+    core --> local["On device<br/>VPIO · Silero VAD · Smart Turn<br/>wake word · AX/AppleScript"]
+    core -->|"stage 1: user's own keys"| apis["Cloud APIs<br/>Sarvam · Groq · Cartesia · agent brain"]
+    core -.->|"stage 2: sign-in"| relay["Our relay<br/>holds keys · meters use"] -.-> apis
+    core -.->|"stage 3: offline mode"| models["Local models<br/>MLX Whisper · small LLM · local TTS"]
+```
+
+- **Stage 1 · open source + bring your own keys.** DMG from GitHub releases; onboarding asks for Sarvam / Groq / Cartesia / agent-brain keys and stores them in the Keychain. Costs us nothing, fits the developer audience who'll try it first. Our own keys are **never** shipped inside the app (anything in a bundle can be extracted).
+- **Stage 2 · hosted relay** (only if non-developers want it): sign in, our server holds the provider keys, meters minutes, rate-limits, and can switch providers without an app update. Needs auth, billing and abuse limits, so it waits for real demand.
+- **Stage 3 · offline mode** (optional): local STT/LLM/TTS on Apple silicon. A few-GB download, and Hinglish quality and latency must be checked against our own STT benchmark before it's offered.
+- **Not the Mac App Store:** its sandbox blocks controlling other apps (Accessibility, AppleScript), which is the whole product.
 
 ---
 
