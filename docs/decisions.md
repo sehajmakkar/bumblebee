@@ -224,7 +224,14 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Trade-offs:** the pointer can rest on an unrelated window (logged as `shot_via` in `context.jsonl` so misses are measurable). An unchanged window id + title with changed content (scrolling) can give a stale description for up to 180 s; the age label lets the model hedge.
 - **Dec 8 05:01 update (C-024):** a narrow follow-up look ("the scale label") replaced the full description. Descriptions now accumulate per window (≤ 1,200 chars, oldest dropped), the eye writes a one-sentence overview of the whole window first (≤ 80 words, was 60), and a vision call gets 3 s instead of 6 s when earlier looks can answer (`vision_kept_timeout_secs`).
 
-### D-035 · Fixed outcomes are spoken from templates; a clear yes/no ends the turn at once (Day 8)
+### D-036 · Reminders: the LLM fills slots, code resolves the date (Day 8) ✅ Decided
+- **Context:** task 3, "कल शाम 5 बजे याद दिलाना". The model doesn't know today's date unless we inject it on every turn, and calendar arithmetic (next Friday, month ends, after midnight) is where models slip.
+- **Choice:** `add_reminder(title, day, time, in_minutes)` with a small vocabulary: `day` is today / tomorrow / day after tomorrow / a weekday / a day of the month / `YYYY-MM-DD`, `time` is 24-hour `HH:MM`, `in_minutes` replaces both for "10 मिनट बाद". A pure `resolve_when()` turns slots into a datetime against the Mac's clock and rejects past times and anything more than a year away. Before 4 am, "tomorrow" means today's date (the speaker hasn't slept). AppleScript gets the title as `argv`, never inside the script text.
+- **Risk class:** `reversible` (delete it; nobody else is affected), so no confirmation. The fixed done line says the **resolved** date ("कल, 10 December, शाम 5 बजे 'X' याद दिला दूँगा।"), so a wrong guess is heard at once. One LLM call (D-035).
+- **Rejected:** the LLM writing an ISO datetime (needs "now" injected each turn, date math by the model); a Hinglish date parser in code (big, brittle).
+- **Result:** live Dec 9 02:55: 2/2 set right; 232 ms per call after the one-time Automation prompt.
+
+## D-035 · Fixed outcomes are spoken from templates; a clear yes/no ends the turn at once (Day 8)
 - **Context:** Dec 8 15:47: tool turns ≈ 2198 ms p50 vs talk turns ≈ 934 ms. A tool turn was two LLM calls in series; the tools took 61–204 ms. A "हाँ" to a readback waited 437–513 ms in turn detection.
 - **Decision:** tools with a known outcome (`open_app`, `quit_app`, `open_url`, `web_search`, readbacks, a confirmed trash) speak a template via `TTSSpeakFrame` and return `run_llm=False`. A confirmed yes skips the LLM entirely. Refusals and failures still go to the model. With an action parked, `is_clear_answer` ends the user's turn without the answer hold or the transcript grace.
 - **Trade-off:** template lines are less varied, and the model doesn't get to add anything ("VS Code खोल दिया, कौन सी file?"). Fine for v1: speed and correctness over chat.
