@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-039 · Given a search tool, the model ignored it and invented the news (Dec 10) ✅ resolved in evals, live voice test pending
+- **Symptom:** with the tool offered and a prompt rule "never from memory", Groq qwen skipped it on 5 of 10 real questions and made up headlines and a gold price. Once it did search, it read ₹44–78 lakh as "7–8 lakh", and called a 10-month-old Python version the latest.
+- **Root cause:** a prompt is a request, not a guarantee. A small model with reasoning off answers fluently rather than calling a tool, and can't be trusted with digits or date arithmetic.
+- **Fix:** code decides. Clear live questions offer one tool and name it in `tool_choice`; plain "required" gave garbled calls (1 in 8, vs 0 in 8 named), and the retry now covers both Groq error messages. Code writes rupees as lakh/crore, works out each page's age, sorts newest first, and asks "कौन से शहर का?" itself.
+- **Lesson:** if it must happen, enforce it outside the model. And read the answers: 16/16 passed my checks while three were wrong.
+
 ### C-038 · The sandboxed script wrote to the real clipboard: the sandbox still let it talk to other apps (Dec 10) ✅ resolved
 - **Symptom:** eval goal "draft an email… put it on the clipboard" failed the check (0 clipboard calls recorded), yet the agent said it was done. Its one script ended with `pbcopy` and printed "Copied to clipboard successfully", and the user's real clipboard had the email in it. Sandbox tests had all passed.
 - **Root cause:** the Seatbelt profile was `(allow default)` minus network and writes. That still allows **Mach IPC and Apple Events**, which is how macOS processes ask *other* processes to act: `pbcopy` asks the pasteboard server, `open URL` asks LaunchServices (and Chrome then fetches the URL on the network the script can't reach), `osascript` asks Mail to send. Each one bypasses either the no-network rule or the spoken confirm. Measured inside the old sandbox: `pbcopy` worked, `open -a Calculator` worked, `NSPasteboard` read the clipboard.

@@ -224,6 +224,13 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Trade-offs:** the pointer can rest on an unrelated window (logged as `shot_via` in `context.jsonl` so misses are measurable). An unchanged window id + title with changed content (scrolling) can give a stale description for up to 180 s; the age label lets the model hedge.
 - **Dec 8 05:01 update (C-024):** a narrow follow-up look ("the scale label") replaced the full description. Descriptions now accumulate per window (≤ 1,200 chars, oldest dropped), the eye writes a one-sentence overview of the whole window first (≤ 80 words, was 60), and a vision call gets 3 s instead of 6 s when earlier looks can answer (`vision_kept_timeout_secs`).
 
+## D-040 · Live web search: Tavily for facts, Open-Meteo for weather, forced in code (Dec 10) ✅ Decided
+- **Context:** the bot couldn't answer anything live. Gemini's and Groq's built-in search aren't available on our free keys.
+- **Choice:** `look_up` (Tavily, `fast` depth, ≈ 0.7 s) and `weather` (Open-Meteo, 0.16–0.33 s warm, one LLM call) for the voice brain; `web_search` (≤ 5 per task) for the background agent. On clear live questions code forces the tool by name (C-039). Scripts still have no network.
+- **Safety:** query ≤ 200 characters, never a URL; private-looking queries refused; every query logged; results marked as untrusted. This narrows the exit, it doesn't close it: a sentence from a file could still go out as a query.
+- **Trade-off:** a fact costs two LLM calls plus a search. Prices are often unanswerable: pages disagree and are undated, so the bot says it isn't sure.
+- **Rejected:** Tavily's own answers (confident with a wrong temperature); `country` (not supported at `fast`).
+
 ## D-039 · Distribution: a real Mac app for free (self-signed), notarized DMG only on demand (Dec 10) 🟡 Proposed
 - **Context:** today Bumblebee runs from Terminal with keys in `.env`. The user wants people to use it as a normal Mac app, open source, without paying $99/yr for Apple's Developer Program.
 - **Proposal:** build `Bumblebee.app` in GitHub Actions (Python core + runtime deps bundled; menu-bar item and window via pyobjc), sign it with a free self-signed certificate so macOS permissions survive updates, publish a zip on GitHub Releases. Users either download it and click **Open Anyway** once, or paste one install line that puts it in Applications with no warning (curl downloads aren't quarantined). Users bring their own API keys (Keychain). Developer ID notarization, a hosted relay and an offline mode come only on demand.
