@@ -31,3 +31,6 @@ xcuserdata/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# agent eval: per-step log (scripts, outputs) stays local; result rows are committed
+evals/agent/results/agent-steps.jsonl

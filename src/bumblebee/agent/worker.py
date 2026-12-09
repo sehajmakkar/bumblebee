@@ -188,10 +188,12 @@ def _free(folder: Path, name: str) -> Path:
     return p
 
 
-def deliver(out: Path, names: list[str], inputs: list[Path]) -> list[Path]:
+def deliver(
+    out: Path, names: list[str], inputs: list[Path], fallback: Path | None = None
+) -> list[Path]:
     """Move the named results next to the first chosen file, else to ~/Downloads. Only plain
     file names inside out/ count (no paths, no ..): the model's list is untrusted."""
-    dest = inputs[0].parent if inputs else Path.home() / "Downloads"
+    dest = inputs[0].parent if inputs else fallback or Path.home() / "Downloads"
     moved = []
     for name in dict.fromkeys(names):
         f = out / Path(str(name)).name
@@ -213,6 +215,7 @@ class AgentWorker:
         jobs_root: Path | None = None,
         speak: Callable[[str], Awaitable[None]] | None = None,
         effects: dict | None = None,
+        downloads: Path | None = None,
     ):
         self._ex = executor
         self._cfg = cfg
@@ -220,6 +223,7 @@ class AgentWorker:
         self._run_id = run_id
         self._jobs = jobs_root or Path.home() / "Library" / "Caches" / "Bumblebee" / "jobs"
         self.speak = speak  # set by main once the pipeline exists
+        self._downloads = downloads  # where results go when no file was chosen
         self._effects = {"new_note": _new_note, "copy_to_clipboard": _copy} | (effects or {})
         self._task: asyncio.Task | None = None
         self._client = None
@@ -286,7 +290,9 @@ class AgentWorker:
                 said, ok, results = await self._loop(goal, job, s)
             s["status"] = "done" if ok else "gave_up"
             if ok:  # a task that gave up leaves its partial files in the job folder
-                moved = await asyncio.to_thread(deliver, job.out, results, job.inputs)
+                moved = await asyncio.to_thread(
+                    deliver, job.out, results, job.inputs, self._downloads
+                )
                 s["delivered"] = [str(p) for p in moved]
         except asyncio.CancelledError:
             s["status"], said = "cancelled", ""
