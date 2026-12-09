@@ -90,3 +90,34 @@ def test_cancel_kills(job):
 def test_output_is_trimmed_to_the_tail(job):
     r = run(sandbox.run_python(job, "print('a' * 5000); print('THE END')", 1))
     assert len(r.output) <= sandbox.OUTPUT_CHARS + 1 and "THE END" in r.output
+
+
+def test_no_other_apps_clipboard_or_open(job):
+    """C-038: a sandboxed script once wrote to the real clipboard; `open` and `osascript`
+    would let it reach the network through Chrome or drive Mail without a confirm."""
+    r = run(sandbox.run_shell(job, "echo leak | pbcopy && echo PBCOPY"))
+    assert "PBCOPY" not in r.output
+    r = run(sandbox.run_shell(job, "open -g https://example.com && echo OPENED"))
+    assert "OPENED" not in r.output
+    r = run(
+        sandbox.run_shell(job, """osascript -e 'tell app "Finder" to count windows' && echo OSA""")
+    )
+    assert "OSA" not in r.output  # ("get name" alone is answered locally, no event sent)
+    r = run(
+        sandbox.run_python(
+            job, "from AppKit import NSPasteboard\nprint('PB', NSPasteboard.generalPasteboard())", 1
+        )
+    )
+    assert "PB None" in r.output, r.output
+
+
+def test_pdf_filter_still_works(job):
+    code = (
+        "import Quartz\nfrom Quartz import PDFDocument\nfrom Foundation import NSURL\n"
+        "d = PDFDocument.alloc().init()\n"
+        "f = Quartz.QuartzFilter.quartzFilterWithURL_(NSURL.fileURLWithPath_("
+        "'/System/Library/Filters/Reduce File Size.qfilter'))\n"
+        "print('ok', f is not None)"
+    )
+    r = run(sandbox.run_python(job, code, 1))
+    assert "ok True" in r.output, r.output

@@ -35,8 +35,10 @@ Where your code runs (a sandbox, enforced by the OS):
   final results into ./out/, named after the original plus what changed, e.g.
   scan-compressed.pdf (never the original's exact name). The files you list in finish(results)
   are moved next to the user's files (or to Downloads); everything else is discarded.
-- No network. No package installs. You can read only the user's chosen files (absolute paths
-  below) and the job folder. The chosen files are read-only: never try to change them.
+- No network, no clipboard, no other apps (osascript, open and pbcopy fail): use the tools
+  for notes, the clipboard and trash. No package installs. You can read only the user's
+  chosen files (absolute paths below) and the job folder. The chosen files are read-only:
+  never try to change them.
 - Python 3.12 with the standard library, Pillow (PIL), numpy, and pyobjc (Quartz with PDFKit's
   PDFDocument/PDFPage, Foundation, AppKit). macOS tools: sips, textutil, zip, ditto, mdls.
 - Not installed: PyMuPDF/fitz, pypdf, reportlab, openpyxl, ffmpeg, ImageMagick. Working APIs:

@@ -6,6 +6,10 @@ The kernel, not the prompt, decides what a script may touch:
 - no reads anywhere in the home folder except the job folder, the files the user chose, and
   the Python runtime; the rest of the system (/System, /usr, /Library…) stays readable so
   `sips`, `textutil` and PDFKit work;
+- no talking to other apps (C-038): Apple Events are denied and only a short list of system
+  services can be reached over Mach IPC, so no clipboard, no `open` (which would let Chrome
+  fetch a URL for us), no `osascript` driving Mail. Effects outside the sandbox go through
+  the agent's tools, where the risk gate is;
 - a clean environment: no API keys, HOME and TMPDIR point into the job folder.
 A script that runs past its timeout, or whose step is cancelled ("ruko"), is killed with its
 whole process group.
@@ -21,6 +25,13 @@ from pathlib import Path
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 OUTPUT_CHARS = 2000  # what goes back to the model per step: the tail, where errors are
+# The Mach services a script may reach: preferences, logging, user lookup, fonts. Enough for
+# Python, Pillow, PDFKit (incl. Quartz filters), sips, textutil, cupsfilter, zip (Dec 10).
+MACH_ALLOWED = (
+    "com.apple.cfprefsd.daemon", "com.apple.cfprefsd.agent", "com.apple.system.logger",
+    "com.apple.logd", "com.apple.system.opendirectoryd.libinfo", "com.apple.FontServer",
+    "com.apple.fonts", "com.apple.FontObjectsServer", "com.apple.CoreServices.coreservicesd",
+)  # fmt: skip
 
 
 def _q(p: Path | str) -> str:
@@ -68,6 +79,9 @@ class Job:
                 f"(deny file-read* (subpath {_q(home)}))",
                 f"(allow file-read* {allow_read} {allow_files})",
                 "(allow file-read-metadata)",  # stat() on parent folders, for path resolution
+                "(deny appleevent-send)",
+                "(deny mach-lookup)",
+                "(allow mach-lookup (global-name " + " ".join(_q(m) for m in MACH_ALLOWED) + "))",
             ]
         )
 
