@@ -184,3 +184,23 @@ def test_step_limit(setup):
 ])  # fmt: skip
 def test_is_stop(text, stop):
     assert is_stop(text) is stop
+
+
+def test_a_no_is_final_for_the_task(setup):
+    w = setup.make([
+        [call("trash_files", paths=[str(setup.src)])],
+        [call("trash_files", paths=[str(setup.src)])],
+        [call("finish", say="ठीक है।", ok=True)],
+    ])  # fmt: skip
+
+    async def go():
+        task = asyncio.create_task(w.run("delete it", [str(setup.src)]))
+        while setup.ex.pending is None:  # noqa: ASYNC110
+            await asyncio.sleep(0.01)
+        await setup.ex.decide("नहीं")
+        return await task
+
+    asyncio.run(go())
+    assert "do not ask again" in last_response(w._client)["outcome"]
+    asks = [line for line in setup.said if "Trash" in line]
+    assert len(asks) == 1

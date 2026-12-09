@@ -52,6 +52,7 @@ def runtime_paths() -> list[Path]:
 class Job:
     dir: Path
     inputs: list[Path]  # the files the user chose: readable, never writable
+    declined: bool = False  # the user said no to a consequential step in this task
 
     @classmethod
     def create(cls, root: Path, job_id: str, inputs: list[str | Path]) -> "Job":

@@ -50,6 +50,9 @@ Where your code runs (a sandbox, enforced by the OS):
     NSURL.fileURLWithPath_("/System/Library/Filters/Reduce File Size.qfilter"));
     doc.writeToFile_withOptions_(out, {"QuartzFilter": f})
   PDF text: doc.string(); text → PDF: textutil -convert html, or draw with Quartz
+  The filter can make already-compressed PDFs bigger: compare sizes. If you rebuild a PDF
+  from page images, keep each page's size in points: PIL save(..., "PDF", resolution=dpi)
+  with dpi = image width in pixels / (page width in points / 72).
   Images: PIL (resize, convert, grayscale) or sips -Z 800 / sips -s format jpeg
 - Prefer one complete script per step. Print what you need to check (sizes, counts, errors).
 - Keep what the user didn't ask to change: page count, page size and order, image aspect
@@ -65,7 +68,8 @@ Rules:
   finish and say why.
 - finish(say): one short spoken line for the user in Hinglish (Hindi words in Devanagari,
   English words in Latin), at most 20 words, with the key result or number, e.g.
-  "PDF compress हो गई, 2.1 MB से 380 KB, उसी folder में।" No markdown, no file paths."""
+  "PDF compress हो गई, 2.1 MB से 380 KB, उसी folder में।" Numbers as people say them
+  (48,250 not 48250.0). No markdown, no file paths."""
 
 TOOLS = [
     {
@@ -381,7 +385,8 @@ class AgentWorker:
         on a 429 or 503 the next model in the list takes the call; that model cools down for
         the retry delay Google sends. If every model is cooling down, wait for the first."""
         models = [model, *self._cfg.get("fallback_models", [])]
-        for _ in range(len(models) + 2):
+        failures = 0
+        while failures < 8:  # the task timeout bounds the waiting
             now = time.monotonic()
             ready = [m for m in models if self._cool.get(m, 0) <= now]
             if not ready:
@@ -401,9 +406,10 @@ class AgentWorker:
                 self.waited_ms += (time.perf_counter() - t) * 1000  # a failed call is waiting
                 if code not in (429, 500, 503):
                     raise
+                failures += 1
                 self._cool[m] = time.monotonic() + _retry_secs(e, code)
                 self._event("throttled", {"model": m, "code": code})
-        raise RuntimeError("Gemini unavailable: every model is rate-limited")
+        raise RuntimeError("Gemini unavailable: 8 failed calls in a row")
 
     async def _tool(self, name: str, args: dict, job: sandbox.Job, step: int) -> dict:
         secs = self._cfg.get("script_secs", 30.0)
@@ -436,7 +442,10 @@ class AgentWorker:
             return {"error": str(e)[:300]}  # fmt: skip
 
     async def _trash(self, args: dict, job: sandbox.Job) -> dict:
-        """Through the executor: parked, read back out loud, run only on a spoken yes."""
+        """Through the executor: parked, read back out loud, run only on a spoken yes. A no
+        (or silence) is final for the rest of the task: the eval caught it asking twice."""
+        if job.declined:
+            return {"outcome": "the user already said no to deleting: do not ask again"}
         r = await self._ex.call("trash_files", args, allowed=[str(p) for p in job.inputs])
         if r.get("status") != "needs_confirmation" or self._ex.pending is None:
             return r
@@ -450,6 +459,8 @@ class AgentWorker:
             if self._ex.pending is pending:
                 self._ex.pending = None
             outcome = "no answer: nothing was done"
+        if not outcome.startswith("confirmed"):
+            job.declined = True
         return {"outcome": outcome}
 
     async def _ask(self, question: str) -> str:

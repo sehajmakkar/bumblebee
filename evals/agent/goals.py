@@ -53,7 +53,7 @@ def photo(w: int, h: int, seed: int = 0) -> Image.Image:
 def image_pdf(path: Path, pages: int = 2):
     """A scan-like PDF: photo-like pages at 200 dpi (pure noise can't be compressed by anyone)."""
     imgs = [photo(1600, 2000, i) for i in range(pages)]
-    imgs[0].save(path, "PDF", resolution=200, save_all=True, append_images=imgs[1:])
+    imgs[0].save(path, "PDF", resolution=200, quality=95, save_all=True, append_images=imgs[1:])
 
 
 def text_pdf(path: Path, text: str):

@@ -83,7 +83,7 @@ async def main():
             print(f"{mark} {gid:20} {row['ms'] / 1000:5.1f} s (work {work:4.1f}) "
                   f"{row['steps']:2} steps  "
                   f"{row['tokens']:6} tok  {row['why']}  | {row['said']}", flush=True)  # fmt: skip
-    print("\n| goal | ok | p50 s | steps p50 | tokens p50 |\n|---|---|---|---|---|")
+    print("\n| goal | ok | p50 s | work p50 s | steps | tokens |\n|---|---|---|---|---|---|")
     for gid, *_ in GOALS:
         g = [x for x in rows if x["goal"] == gid]
         if g:
