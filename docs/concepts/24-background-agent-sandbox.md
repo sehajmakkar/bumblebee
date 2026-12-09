@@ -60,7 +60,7 @@ Reads stay allowed (the script needs to read the chosen files). When the job fin
 | our fast tools (`open_app`, `add_reminder`, `merge_pdfs`, `trash_files`…) | their own class | the same `Tool` objects: `trash_files` is consequential, so the ConfirmGate asks |
 | `put_on_clipboard(text)` / `new_note(text)` | reversible | where drafts go ("LinkedIn post" lands in Notes, never posted) |
 | `ask_user(question)` | – | spoken out loud; the answer comes back as the function response |
-| `finish(summary)` | – | the one line Bumblebee says when it's done |
+| `finish(say, ok, results)` | – | the one line Bumblebee says; `results` names the files in `out/` to deliver (the rest are dropped) |
 
 **One gate for both lanes:** the risk class lives on the tool, and the executor checks it before running, whoever asked (fast model or agent). That's the "permission hook" Claude's SDK would have given us; with Gemini we own it, which is also easier to explain.
 
@@ -68,7 +68,9 @@ Reads stay allowed (the script needs to read the chosen files). When the job fin
 - Fast lane: < 1 s voice-to-voice. Agent lane: expect **5–60 s** per task (several model calls + script runs). Measure p50/p95 per goal.
 - Sandbox start + a trivial script: **20 ms** (measured).
 - Step limit **12**, script timeout **30 s**, output fed back ≤ **2 KB** per step (tokens are money and context).
-- Model: `gemini-3.8-flash` (the newest Flash this key lists; no Pro on this key). Free-tier rate limits: to measure.
+- Model: `gemini-3.5-flash`, 1.1–3.9 s per call (Dec 10). `gemini-3.8-flash` (newest) was overloaded: 7–50 s, then 503s (C-037).
+- Free tier: **5 requests/min per model**. A task is 4–6 requests, so a 429 moves the call to the next model (`fallback_models`), which then cools down for Google's retry delay.
+- First PDF compression: 120 s on 3.8-flash (99% model time, 0.6 s of scripts) → **13 s** on 3.5-flash with API hints.
 
 ## In Bumblebee
 - D-038: two lanes, one gate. Gemini chosen as the agent brain (the key is already in `.env`).

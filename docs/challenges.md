@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-037 · The agent's first PDF task took 120 s, and its scripts imported modules that don't exist (Dec 10) ✅ resolved
+- **Symptom:** "compress this PDF" worked (1.2 MB → 128 KB) but took 120 s for 6 steps, and its pages came out twice the size. The next run died on a 429 after 4 steps, two of which were `import fitz` and `import PDFKit` (neither exists here).
+- **Root cause:** (1) `gemini-3.8-flash`, the newest model, was overloaded: 7–50 s per call, then 503 "high demand"; the tools took 0.6 s of the 120 s. (2) The free tier allows **5 requests/min per model**, and an agent task is 4–6 requests. (3) The model guessed library names from its training data (PyMuPDF, a "PDFKit" module) and didn't check what it changed.
+- **Fix:** default model `gemini-3.5-flash` (1.1–3.9 s per call); on a 429/503 the call moves to the next model in `fallback_models`, and that model cools down for the delay Google returns. The prompt lists what is *not* installed plus the working pyobjc lines (open a PDF, Preview's "Reduce File Size" Quartz filter, rotate, text), and says to keep page size, count and aspect ratio. `finish(results=[…])` names the files to deliver, so experiments left in `out/` are dropped. The same PDF then took **13 s**, 1.2 MB → 190 KB, page sizes kept.
+- **Lesson:** in an agent loop the model's latency is multiplied by the step count, and rate limits are per request, not per task. Measure model time and tool time separately first: here it was 99% model. And give a coding agent the facts about its environment; it won't discover them cheaply.
+
 ### C-035 · "Delete this screenshot" waited 5.5 s for vision (Day 8) 🟡 open
 - **Symptom:** "मैंने ना एक screenshot select कर रखा है। इसको delete कर दें" got the "एक सेकंड, देखता हूँ" filler and a readback 5.5 s after speech end.
 - **Root cause:** the router treats "screenshot" as a pixel word, so the turn went to vision (4.5 s: Groq vision 429 → Gemini). Here "screenshot" names a *file*, and the trash tool reads Finder's selection itself; no pixels are needed.
