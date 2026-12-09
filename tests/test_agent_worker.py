@@ -81,7 +81,8 @@ def test_runs_a_script_and_delivers_only_named_results(setup):
         [call("finish", say="हो गया।", ok=True, results=["report-upper.txt", "../../evil"])],
     ])  # fmt: skip
     s = asyncio.run(w.run("make it uppercase", [str(setup.src)]))
-    assert s["status"] == "done" and setup.said == ["हो गया।"]
+    assert s["status"] == "done"
+    assert setup.said == ["हो गया, 'report-upper' नाम से, उसी folder में।"]
     out = setup.src.parent / "report-upper.txt"
     assert out.read_text() == "HELLO" and setup.src.read_text() == "hello"
     assert s["delivered"] == [str(out)]

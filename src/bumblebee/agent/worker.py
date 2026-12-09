@@ -26,6 +26,7 @@ from loguru import logger
 
 from bumblebee.agent import sandbox
 from bumblebee.agent.executor import Executor, Tool
+from bumblebee.agent.spoken import devanagari, speakable
 
 SYSTEM = """You are Bumblebee's background worker on the user's Mac (macOS, Apple silicon).
 Do the user's goal completely with the tools, verify the result, then call finish.
@@ -69,7 +70,8 @@ Rules:
 - finish(say): one short spoken line for the user in Hinglish (Hindi words in Devanagari,
   English words in Latin), at most 20 words, with the key result or number, e.g.
   "PDF compress हो गई, 2.1 MB से 380 KB, उसी folder में।" Numbers as people say them
-  (48,250 not 48250.0). No markdown, no file paths."""
+  (48,250 not 48250.0). Don't say where files went or what they're called: the app adds
+  that. No markdown, no file paths."""
 
 TOOLS = [
     {
@@ -297,11 +299,16 @@ class AgentWorker:
             async with asyncio.timeout(self._cfg.get("task_secs", 180)):
                 said, ok, results = await self._loop(goal, job, s)
             s["status"] = "done" if ok else "gave_up"
+            moved = []
             if ok:  # a task that gave up leaves its partial files in the job folder
                 moved = await asyncio.to_thread(
                     deliver, job.out, results, job.inputs, self._downloads
                 )
                 s["delivered"] = [str(p) for p in moved]
+            s["model_said"] = said
+            said = speakable(said, moved, next_to_inputs=bool(job.inputs))
+            if "new_note" in s["tools"] and "notes" not in said.lower():
+                said = said.rstrip("।.! ") + ", Notes में।"
         except asyncio.CancelledError:
             s["status"], said = "cancelled", ""
             self._finish(s, t0)
@@ -466,7 +473,7 @@ class AgentWorker:
     async def _ask(self, question: str) -> str:
         fut = asyncio.get_running_loop().create_future()
         self._ex.question = fut
-        await self._say(question)
+        await self._say(devanagari(question))
         try:
             return await asyncio.wait_for(fut, self._cfg.get("answer_secs", 30.0))
         except TimeoutError:
