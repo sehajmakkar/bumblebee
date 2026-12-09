@@ -49,7 +49,8 @@ async def one(gid, text, setup, check, cfg, stamp):
     except Exception as e:
         ok, why = False, f"check crashed: {e}"
     return {"goal": gid, "ok": bool(ok), "why": why, "status": s["status"], "ms": s["ms"],
-            "steps": s["steps"], "tokens": s["tokens"], "said": s.get("said", ""),
+            "wait_ms": s.get("wait_ms", 0), "steps": s["steps"], "tokens": s["tokens"],
+            "said": s.get("said", ""),
             "folder": str(d)}  # fmt: skip
 
 
@@ -78,14 +79,18 @@ async def main():
             with out.open("a") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
             mark = "✅" if row["ok"] else "❌"
-            print(f"{mark} {gid:20} {row['ms'] / 1000:5.1f} s  {row['steps']:2} steps  "
+            work = (row["ms"] - row["wait_ms"]) / 1000
+            print(f"{mark} {gid:20} {row['ms'] / 1000:5.1f} s (work {work:4.1f}) "
+                  f"{row['steps']:2} steps  "
                   f"{row['tokens']:6} tok  {row['why']}  | {row['said']}", flush=True)  # fmt: skip
     print("\n| goal | ok | p50 s | steps p50 | tokens p50 |\n|---|---|---|---|---|")
     for gid, *_ in GOALS:
         g = [x for x in rows if x["goal"] == gid]
         if g:
             ok = sum(x["ok"] for x in g)
+            work = statistics.median(x["ms"] - x["wait_ms"] for x in g) / 1000
             print(f"| {gid} | {ok}/{len(g)} | {statistics.median(x['ms'] for x in g) / 1000:.1f} "
+                  f"| {work:.1f} "
                   f"| {statistics.median(x['steps'] for x in g)} "
                   f"| {statistics.median(x['tokens'] for x in g):.0f} |")  # fmt: skip
     ms = [x["ms"] for x in rows]

@@ -230,6 +230,7 @@ class AgentWorker:
         self._task: asyncio.Task | None = None
         self._client = None
         self._cool: dict[str, float] = {}  # model → monotonic time it may be used again
+        self.waited_ms = 0.0  # this task's time lost to rate limits and failed calls
         self.last: dict = {}  # the last task's summary (evals read it)
 
     @property
@@ -284,6 +285,7 @@ class AgentWorker:
         job_id = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         job = sandbox.Job.create(self._jobs, job_id, files)
         t0 = time.perf_counter()
+        self.waited_ms = 0.0
         s = {"job": job_id, "goal": goal, "files": [str(p) for p in job.inputs], "steps": 0,
              "tokens": 0, "status": "running", "tools": []}  # fmt: skip
         self._event("start", s)
@@ -313,6 +315,7 @@ class AgentWorker:
 
     def _finish(self, s: dict, t0: float):
         s["ms"] = round((time.perf_counter() - t0) * 1000)
+        s["wait_ms"] = round(self.waited_ms)  # rate limits: report work time = ms - wait_ms
         self.last = s
         self._event("finish", s)
 
@@ -385,14 +388,17 @@ class AgentWorker:
                 wait = min(self._cool[m] for m in models) - now
                 logger.warning(f"🐝 every Gemini model rate-limited, waiting {wait:.0f} s")
                 await asyncio.sleep(wait)
+                self.waited_ms += wait * 1000
                 continue
             m = ready[0]
+            t = time.perf_counter()
             try:
                 return await self._gemini().aio.models.generate_content(
                     model=m, contents=contents, config=cfg
                 )
             except Exception as e:
                 code = getattr(e, "code", None)
+                self.waited_ms += (time.perf_counter() - t) * 1000  # a failed call is waiting
                 if code not in (429, 500, 503):
                     raise
                 self._cool[m] = time.monotonic() + _retry_secs(e, code)
