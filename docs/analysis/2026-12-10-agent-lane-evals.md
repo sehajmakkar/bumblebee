@@ -76,8 +76,8 @@ The first "do anything" eval set for `do_task` (D-038, concept 24): 16 goals on 
 - ❌ `text_to_pdf` (run 2): 12 steps hunting for a way to lay out text, hit the step limit. The prompt only offered `textutil -convert html` or drawing with Quartz. Added the one-liner that works in the sandbox (`cupsfilter -m application/pdf`). **Re-run 3/3** at 6.8–9.4 s, 2–3 steps (was 46–93 s, 7–12 steps).
 
 **Still open:**
-- Spoken lines: only 21/32 have any Devanagari; the rest are Roman Hinglish ("ho gayi, usi folder mein"), which Cartesia reads with an English accent. Fix in code next (the voice side already has a script filter; the agent's line skips the LLM and goes straight to TTS).
-- Some lines say "out folder में" though the file was moved next to the original: the model doesn't see the delivery step. Say the delivered location from code.
+- ~~Spoken lines: 11/32 had no Devanagari at all (Roman Hinglish, "ho gayi, usi folder mein"), which Cartesia reads with an English accent.~~ Fixed in `agent/spoken.py`: a fixed table turns Roman Hindi function words into Devanagari (no model call, no latency); words that are also English ("do", "to", "hi") are left alone.
+- ~~Some lines said "out folder में" though the file was moved next to the original.~~ Fixed: the model is told not to say where files are; code drops any leftover folder phrase and adds the real place, with the new file's name when it's ≤ 30 characters ("PDF compress हो गई, 2.8 MB से 965 KB, 'scan-compressed' नाम से, उसी folder में।"). Checked on 4 live runs (4/4).
 - Rate-limit waits are **27% of p50 time** (10.7 s vs 7.9 s) with the eval's back-to-back load; one task at a time in real use will wait less. Measure live.
 - Not tried live through voice yet: `do_task` from the voice brain, the spoken readback inside a task, "ruko" mid-task.
 
