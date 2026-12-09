@@ -29,6 +29,8 @@ Two lanes, one confirm gate: the **fast lane** (typed tools, < 1 s) stays for th
 | M5 | Memory | preferences, people/contacts, recent files and tasks ("woh PDF" means the one from earlier), session summaries | recall eval: right referent on ≥ 8/10 follow-ups |
 | M6 | **Installable app** (D-039) | **A real Mac app, free:** `Bumblebee.app` (Python core + deps bundled, built in GitHub Actions, signed with a free self-signed certificate) in `/Applications`, with a menu-bar icon, the floating window, launch at login, and its own permissions. Two ways to get it: download the zip and click **Open Anyway** once, or paste one install line that puts the app in Applications with no warning. After that, no terminal. Onboarding (permissions, keys, mic check), keys in Keychain. Ship only runtime deps (torch/mlx come from `mlx-whisper`, benchmark-only). **Later, on demand:** Developer ID signing + notarization ($99/yr) removes the one-time warning | fresh Mac → first spoken reply in < 5 min; app size measured; permissions survive an update |
 | M7 | Proof + public launch | eval results for both lanes; STT benchmark scored (Sarvam vs Deepgram vs Whisper); latency + barge-in write-up; README with numbers; demo video built around "ask it anything", recorded from the visual app | published when M1 and M3 evals pass and M6 installs clean |
+**Kept from the sprint:** the five measured things in CLAUDE.md, learning mode (crash lesson → concept note before each new concept), analysis records, decisions and challenges logs.
+**Open choices:** C-034 Groq tier (paid or a token diet).
 
 ## How users get it (D-039, proposed)
 
