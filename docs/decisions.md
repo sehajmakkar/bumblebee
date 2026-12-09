@@ -224,7 +224,14 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Trade-offs:** the pointer can rest on an unrelated window (logged as `shot_via` in `context.jsonl` so misses are measurable). An unchanged window id + title with changed content (scrolling) can give a stale description for up to 180 s; the age label lets the model hedge.
 - **Dec 8 05:01 update (C-024):** a narrow follow-up look ("the scale label") replaced the full description. Descriptions now accumulate per window (≤ 1,200 chars, oldest dropped), the eye writes a one-sentence overview of the whole window first (≤ 80 words, was 60), and a vision call gets 3 s instead of 6 s when earlier looks can answer (`vision_kept_timeout_secs`).
 
-### D-036 · Reminders: the LLM fills slots, code resolves the date (Day 8) ✅ Decided
+### D-037 · Merge PDFs: PDFKit in-process, reversible, never overwrite (Day 8) ✅ Decided
+- **Context:** task 2, select or point at 2+ PDFs → "इन दोनों को merge करो" → one PDF next to them.
+- **Choice:** `merge_pdfs`, using macOS PDFKit through pyobjc (`Quartz.PDFDocument`): the engine Preview uses, no new dependency, no subprocess. It runs in `asyncio.to_thread`. Files come only through the `files_arg` gate (Finder selection or pointing, as for trash, C-029). Non-PDFs in the selection are skipped; fewer than 2 PDFs is an error; password-protected PDFs are refused (never ask for a password). Order is natural name order, said back in the done line, because Finder's selection order isn't the click order.
+- **Risk class:** `reversible`, no confirmation: the originals are never written, and the output is `merged.pdf`, or `merged 2.pdf`… if taken, so nothing is overwritten. The worst case is an extra file.
+- **Rejected:** `pypdf` (a dependency for something the OS already does); asking for the order out loud (one more turn for the rare case; the readback of the order covers it).
+- **Result:** 4 tests on real generated PDFs (page counts, originals byte-identical, no overwrite, ordering). Live test pending.
+
+## D-036 · Reminders: the LLM fills slots, code resolves the date (Day 8) ✅ Decided
 - **Context:** task 3, "कल शाम 5 बजे याद दिलाना". The model doesn't know today's date unless we inject it on every turn, and calendar arithmetic (next Friday, month ends, after midnight) is where models slip.
 - **Choice:** `add_reminder(title, day, time, in_minutes)` with a small vocabulary: `day` is today / tomorrow / day after tomorrow / a weekday / a day of the month / `YYYY-MM-DD`, `time` is 24-hour `HH:MM`, `in_minutes` replaces both for "10 मिनट बाद". A pure `resolve_when()` turns slots into a datetime against the Mac's clock and rejects past times and anything more than a year away. Before 4 am, "tomorrow" means today's date (the speaker hasn't slept). AppleScript gets the title as `argv`, never inside the script text.
 - **Risk class:** `reversible` (delete it; nobody else is affected), so no confirmation. The fixed done line says the **resolved** date ("कल, 10 December, शाम 5 बजे 'X' याद दिला दूँगा।"), so a wrong guess is heard at once. One LLM call (D-035).

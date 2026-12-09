@@ -23,6 +23,7 @@ Each concept gets a crash lesson right before the code that uses it (see learnin
 | 21 | [On-device OCR: reading the pixels the user circled](21-on-device-ocr.md) (C-026, D-032) | 7 · Dec 8 | 📝 |
 | 15 | [Tool calling, agent loops, risk gating](15-tool-calling-risk-gating.md) (D-033) | 7 · Dec 8 | 📝 |
 | 22 | [Slot filling: the LLM extracts, code does the date math](22-slot-filling-dates.md) (D-036) | 8 · Dec 9 | 📝 |
+| 23 | [What a PDF is, and how merging works](23-pdf-merge.md) (D-037) | 8 · Dec 9 | 📝 |
 | 16 | Wake word / keyword spotting (FAR/FRR) | 7 · Dec 8 | ☐ |
 | 17 | CDP and Playwright | 8 · Dec 9 | ☐ |
 | 18 | Evals: success rate, flakiness | 8 · Dec 9 | ☐ |
