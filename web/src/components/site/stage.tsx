@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowUp, BatteryFull, Search, SlidersHorizontal, SquarePen, Wifi } from "lucide-react";
 import texture from "@/assets/marble/texture.jpg";
 import { AppleLogo, Dock, MacWindow, NODE_EADDRINUSE, SYSTEM_FONT, TERM_FONT, TrafficLights } from "./mac";
 import { displayName, useAssistant } from "../assistant-provider";
+import { useWide } from "../use-wide";
 
 /*
   The hero demo: a light macOS desktop where the visitor's named agent cursor
@@ -144,19 +145,6 @@ function useLoopClock(ref: React.RefObject<HTMLElement | null>) {
   return t;
 }
 
-// md breakpoint, read without a hydration mismatch (the server assumes wide).
-function useWide() {
-  return useSyncExternalStore(
-    (cb) => {
-      const m = window.matchMedia("(min-width: 768px)");
-      m.addEventListener("change", cb);
-      return () => m.removeEventListener("change", cb);
-    },
-    () => window.matchMedia("(min-width: 768px)").matches,
-    () => true,
-  );
-}
-
 function useFitScale(ref: React.RefObject<HTMLElement | null>) {
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
@@ -227,8 +215,8 @@ export function Stage() {
       </div>
       {/* On phones the desktop is too small to cover, so the island sits under it. One island only: a hidden twin breaks layout animation. */}
       {!wide && (
-        <div className="mt-3 flex justify-center" aria-hidden>
-          <Island t={t} scene={scene} mode={mode} label={modeLabel} wake={wake} hex={hex} />
+        <div className="mt-3 flex h-[112px] items-start justify-center" aria-hidden>
+          <Island calm t={t} scene={scene} mode={mode} label={modeLabel} wake={wake} hex={hex} />
         </div>
       )}
     </div>
@@ -471,7 +459,8 @@ function AgentCursor({ x, y, hex, name }: { x: number; y: number; hex: string; n
 
 // ---------- the island: state, live transcript and trace in one pill ----------
 
-function Island({ t, scene, mode, label, wake, hex }: { t: number; scene: 0 | 1; mode: Mode; label: string; wake: string; hex: string }) {
+// `calm` (phones): a fixed-width pill whose text just changes, so nothing springs or pushes the page around.
+function Island({ t, scene, mode, label, wake, hex, calm }: { t: number; scene: 0 | 1; mode: Mode; label: string; wake: string; hex: string; calm?: boolean }) {
   const lines = scriptLines(wake).filter((l) => l.scene === scene).map((l) => l.line);
   const current = [...lines].reverse().find((l) => (l.who === "you" ? l.words[0][1] : l.start) <= t);
   const trace = [...traceRows].reverse().find((r) => r.at <= t && (scene === 0 ? r.at < 11800 : r.at >= 11800));
@@ -479,11 +468,11 @@ function Island({ t, scene, mode, label, wake, hex }: { t: number; scene: 0 | 1;
   const fresh = trace && t - trace.at < 2400;
   return (
     <motion.div
-      layout
+      layout={!calm}
       transition={{ type: "spring", stiffness: 380, damping: 34 }}
-      className={`overflow-hidden rounded-[22px] bg-[#111214]/88 text-white shadow-[0_18px_50px_-12px_rgb(0_0_0/0.7)] ring-1 ring-white/10 backdrop-blur-xl ${active ? "w-[min(560px,calc(100%-24px))]" : "w-[260px]"}`}
+      className={`overflow-hidden rounded-[22px] bg-[#111214]/88 text-white shadow-[0_18px_50px_-12px_rgb(0_0_0/0.7)] ring-1 ring-white/10 backdrop-blur-xl ${active || calm ? "w-[min(560px,calc(100%-24px))]" : "w-[260px]"}`}
     >
-      <motion.div layout="position" className="flex h-[38px] items-center gap-2.5 px-4">
+      <motion.div layout={calm ? false : "position"} className="flex h-[38px] items-center gap-2.5 px-4">
         <Bars mode={mode} hex={hex} />
         <span className="whitespace-nowrap text-[12.5px] font-medium">{label}</span>
         {!active && <span className="truncate text-[12.5px] text-white/45">say “{wake}”</span>}
@@ -503,9 +492,9 @@ function Island({ t, scene, mode, label, wake, hex }: { t: number; scene: 0 | 1;
       </motion.div>
       {active && current && (
         <motion.div
-          layout="position"
+          layout={calm ? false : "position"}
           key={`${scene}-${current.who}-${current.who === "you" ? current.words[0][1] : current.start}`}
-          initial={{ opacity: 0, y: 4 }}
+          initial={{ opacity: 0, y: calm ? 0 : 4 }}
           animate={{ opacity: 1, y: 0 }}
           className="border-t border-white/[0.07] px-4 pb-3 pt-2.5 text-[14px] leading-snug"
         >

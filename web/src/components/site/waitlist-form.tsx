@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 import { displayName, useAssistant } from "../assistant-provider";
+import { useWide } from "../use-wide";
 
 /*
   Email field + Liquid Glass action button (its documented job: one async
@@ -18,6 +19,7 @@ export function WaitlistForm({ className = "" }: { className?: string }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("Try again");
   const [joined, setJoined] = useState(false);
+  const wide = useWide();
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
 
@@ -37,6 +39,7 @@ export function WaitlistForm({ className = "" }: { className?: string }) {
       setError(msg?.includes("email") ? "Check the email" : "Try again");
       throw new Error(msg ?? "failed");
     }
+    if (!wide) setJoined(true);
   }
 
   return (
@@ -78,7 +81,8 @@ export function WaitlistForm({ className = "" }: { className?: string }) {
           // The kit's page turn: the page leans in while the request runs,
           // then a band crosses it and the "on the list" state lands behind
           // it. Greys only, so it stays in the graphite page's palette.
-          sweep={{ from: "center", colors: SWEEP_GREYS, change: () => setJoined(true) }}
+          // Desktop only: on a phone the whole screen moving is too much.
+          sweep={wide ? { from: "center", colors: SWEEP_GREYS, change: () => setJoined(true) } : undefined}
         >
           Join
         </GlassActionButton>
