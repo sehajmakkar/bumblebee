@@ -1,5 +1,5 @@
 # 24 · The background agent: an agent loop, a sandbox, and one permission gate
-*Taught: Dec 10 · Used in: `src/bumblebee/agent/worker.py` (M1, to build) · D-038*
+*Taught: Dec 10 · Used in: `src/bumblebee/agent/worker.py`, `sandbox.py`, `evals/agent/` · D-038, C-037, C-038*
 
 ## In my words
 > TODO (user): 2–4 lines, as if explaining it to an interviewer.
@@ -85,8 +85,9 @@ Reads stay allowed (the script needs to read the chosen files). When the job fin
 
 ## Code pointers
 - `src/bumblebee/agent/executor.py`: `Tool`, risk classes, `ConfirmGate` (reused as the gate)
-- `src/bumblebee/agent/worker.py`: the loop (to build)
-- `/usr/bin/sandbox-exec` + a generated profile per job
+- `src/bumblebee/agent/worker.py`: the loop, `_generate` (model fallback), `_trash` (the gate), `deliver`
+- `src/bumblebee/agent/sandbox.py`: `Job.profile()`, `run()` (process-group kill)
+- `evals/agent/goals.py`, `run.py`: 16 goals; eval 31/32, task p50 10.7 s
 
 ## Interview questions
 **Q:** Why not let the voice model write and run scripts itself?
