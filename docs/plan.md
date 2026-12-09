@@ -1,7 +1,40 @@
-# Plan: 9-day sprint (Dec 2 → Dec 10, 2026)
+# Plan
 
-**Ship date: Wed Dec 10.** Full-day sessions, with **2 X posts every day** (midday `/post`, evening `/wrap`).
-Rule: each day ends with something you can **demo or measure**. When a day slips, cut a stretch item first and never cut measurement. Scope cuts are listed in D-010.
+**No fixed ship date any more (D-038, Dec 10).** We build for the better product: an agent on the Mac, one key away, that can do *anything* you ask, not a menu of hand-built features. We publish when the evals pass, not by a date. Measurement is still never cut.
+
+## Roadmap v2 (from Dec 10)
+
+```mermaid
+flowchart LR
+    m0["M0 · Close v1 loose ends"] --> m1["M1 · General agent lane<br/>do_task(goal)"]
+    m1 --> m2["M2 · Task status UI<br/>+ spoken progress"]
+    m1 --> m3["M3 · Computer-use depth<br/>AX · CDP · ask-human"]
+    m2 --> m4["M4 · Hands-free<br/>wake word"]
+    m3 --> m5["M5 · Memory"]
+    m4 --> m6["M6 · Proof + public launch"]
+    m5 --> m6
+```
+
+Two lanes, one confirm gate: the **fast lane** (typed tools, < 1 s) stays for the common actions; the **agent lane** (a background coding agent in a sandbox) handles everything else. Consequential steps in either lane go through the same spoken yes/no.
+
+| # | Milestone | What gets built | Done when (the number it produces) |
+|---|---|---|---|
+| M0 | Close v1 loose ends | live test of `merge_pdfs`; C-035 (vision on "screenshot"); shorter trash file-name lines; tool turns missing from `turns.jsonl`; C-034 decision (Groq paid tier or token diet) | merge works live; tool-turn V2V p50/p95 on Groq only, no Cerebras answers |
+| M1 | **General agent lane** | crash lesson first; `do_task(goal)` tool; background agent (brain: Claude Agent SDK, open choice); macOS sandbox (writes only to a scratch dir and next to chosen files, originals read-only); permission hook → `ConfirmGate`; kill switch kills the process; every step to `logs/actions.jsonl`; **"anything" eval set** of ~15 goals (compress a PDF, LinkedIn draft into Notes, resize images, convert a file, rename a batch…) run against test files | ≥ 12/15 goals done; 0 unconfirmed consequential steps; kill switch < 1 s; time-to-done p50/p95 per goal |
+| M2 | Task status UI | menu-bar / top-right indicator listing running tasks (the Clicky feel); spoken start, progress on long tasks, spoken result; you can keep talking while it works; agent cursor ring as the action preview (D-033) | indicator shows within 200 ms of `do_task`; talk turns stay < 1 s p50 while a task runs |
+| M3 | Computer-use depth | Tier 2 Accessibility clicking/typing (task 5: circle the error → explain → type the fix); browser CDP (task 6: draft and send only after a spoken yes, test account only); ask the human when stuck; vision click as the last tier | the 6 original tasks each ≥ 8/10 in the eval harness |
+| M4 | Hands-free | "bumblebee" wake word (Porcupine), hotkey kept as fallback | false accepts per hour of normal use + miss rate over 20 tries |
+| M5 | Memory | preferences, people/contacts, recent files and tasks ("woh PDF" means the one from earlier), session summaries | recall eval: right referent on ≥ 8/10 follow-ups |
+| M6 | Proof + public launch | eval harness results for both lanes; STT benchmark scored (Sarvam vs Deepgram vs Whisper); latency + barge-in write-up; README with numbers; demo video built around "ask it anything" | published when M1 and M3 evals pass |
+
+**Kept from the sprint:** the five measured things in CLAUDE.md, learning mode (crash lesson → concept note before each new concept), analysis records, decisions and challenges logs.
+**Open choices:** the agent brain (Claude Agent SDK vs Gemini; Claude is the recommendation, needs an Anthropic key in `.env`); C-034 Groq tier.
+
+---
+
+# History: 9-day sprint (Dec 2 → Dec 10, 2026)
+
+The original plan, kept as the record of what was built when. Superseded by Roadmap v2 above.
 
 ## Status (Day 7, Mon Dec 8, scope updated by D-028)
 | Day | Build tasks | Routine (devlog · concept notes · 2 posts) | Notes |

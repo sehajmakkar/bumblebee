@@ -4,14 +4,14 @@ A Hinglish, voice-first AI agent for macOS. You say its name from anywhere and t
 
 **Why:** this is a portfolio project for getting hired in voice AI and computer use (Bolna, Sarvam, Smallest.ai, Wispr, LiveKit/Pipecat, Clicky). **Depth beats feature count.** Effort split: ~60% voice layer, ~40% agent.
 
-**Deadline: ship v1 on Wed Dec 10, 2026** (a 9-day sprint starting Dec 2). Ship fast, learn fast, post twice a day. When time is short, cut stretch scope, never measurement.
+**No fixed ship date (D-038, Dec 10, 2026).** The 9-day sprint (Dec 2–10) is history; we now build for the better product, an agent that can do anything you ask, and publish when the evals pass. The roadmap (M0–M6) lives in `docs/plan.md`. Learn fast, post twice a day. Never cut measurement.
 
 ## The five things that must be excellent and measured
 1. **Latency:** a per-turn breakdown, with p50/p95 tracked over time. Target < 1.0 s voice-to-voice.
 2. **Hinglish endpointing:** turn detection tuned for Indian fillers and pauses.
 3. **Barge-in:** audio stops and LLM/TTS are cancelled within ~200 ms.
 4. **Hinglish STT benchmark:** 100 real commands. Compare Sarvam, Deepgram and Whisper on WER/CER, code-switch errors and latency, plus TTS TTFB.
-5. **6 computer-use tasks that work reliably**, each with an eval. Reliable beats many.
+5. **Computer use that works reliably:** the 6 fast-lane tasks, each with an eval, plus an "anything" eval set for the general agent lane (`do_task`). Reliable beats many.
 
 ## Architecture
 Full diagrams (pipeline, one-turn sequence, latency split, target system, phase status) live in [docs/architecture.md](docs/architecture.md). **Draw architecture with Mermaid, never ASCII.** Current pipeline:
@@ -58,7 +58,7 @@ Pipecat and provider SDKs change fast. **Check APIs against the installed versio
 **Barge-in latency** runs from VAD speech-start, while the bot is speaking, to output silence. Target ≤ 200 ms. Also report it from actual speech onset.
 Every turn is logged to `logs/turns.jsonl`. Every change that touches the voice path reports **p50/p95 before and after**. Never claim a speedup without numbers.
 
-## Phases: 9-day sprint (day-by-day breakdown in `docs/plan.md`)
+## Phases: 9-day sprint (history; Roadmap v2 in `docs/plan.md` replaces it)
 - **P1 Voice loop (Days 1–3, Dec 2–4):** audio and streaming-STT labs, then the Pipecat loop, metrics, VAD/turn and barge-in. *Done:* p50 V2V ≤ 1.2 s over ≥ 20 turns, barge-in works 10/10, every turn logged.
 - **P2 Voice depth (Days 4–5, Dec 5–6):** 100-command Hinglish STT benchmark, endpointing eval and filler-aware tuning, backchannel filter, latency trims. *Done:* false-cutoff ≤ 5%, barge-in p50 ≤ 200 ms, V2V p50 < 1.0 s / p95 < 1.5 s.
 - **P3 Context (Day 6, Dec 7):** snapshot off the critical path. *Done:* "yeh error kya hai?" works in Terminal, VS Code and Chrome, and non-vision V2V is still < 1.0 s p50.
