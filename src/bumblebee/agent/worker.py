@@ -49,7 +49,7 @@ Where your code runs (a sandbox, enforced by the OS):
   PDF smaller (Preview's filter): import Quartz; f = Quartz.QuartzFilter.quartzFilterWithURL_(
     NSURL.fileURLWithPath_("/System/Library/Filters/Reduce File Size.qfilter"));
     doc.writeToFile_withOptions_(out, {"QuartzFilter": f})
-  PDF text: doc.string(); text → PDF: textutil -convert html, or draw with Quartz
+  PDF text: doc.string(). Text file → PDF: cupsfilter -m application/pdf in.txt > out/x.pdf
   The filter can make already-compressed PDFs bigger: compare sizes. If you rebuild a PDF
   from page images, keep each page's size in points: PIL save(..., "PDF", resolution=dpi)
   with dpi = image width in pixels / (page width in points / 72).

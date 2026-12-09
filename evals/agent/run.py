@@ -94,11 +94,11 @@ async def main():
                   f"| {statistics.median(x['steps'] for x in g)} "
                   f"| {statistics.median(x['tokens'] for x in g):.0f} |")  # fmt: skip
     ms = [x["ms"] for x in rows]
+    wk = [x["ms"] - x["wait_ms"] for x in rows]
     passed = sum(x["ok"] for x in rows)
-    print(
-        f"\n**{passed}/{len(rows)} passed** · time p50 {pct(ms, 0.5) / 1000:.1f} s · "
-        f"p95 {pct(ms, 0.95) / 1000:.1f} s · results: {out}"
-    )
+    print(f"\n**{passed}/{len(rows)} passed** · time p50 {pct(ms, 0.5) / 1000:.1f} s · "
+          f"p95 {pct(ms, 0.95) / 1000:.1f} s · work (minus rate-limit waits) p50 "
+          f"{pct(wk, 0.5) / 1000:.1f} s · p95 {pct(wk, 0.95) / 1000:.1f} s · {out}")  # fmt: skip
 
 
 if __name__ == "__main__":
