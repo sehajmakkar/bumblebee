@@ -28,6 +28,12 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
+### C-038 · The sandboxed script wrote to the real clipboard: the sandbox still let it talk to other apps (Dec 10) ✅ resolved
+- **Symptom:** eval goal "draft an email… put it on the clipboard" failed the check (0 clipboard calls recorded), yet the agent said it was done. Its one script ended with `pbcopy` and printed "Copied to clipboard successfully", and the user's real clipboard had the email in it. Sandbox tests had all passed.
+- **Root cause:** the Seatbelt profile was `(allow default)` minus network and writes. That still allows **Mach IPC and Apple Events**, which is how macOS processes ask *other* processes to act: `pbcopy` asks the pasteboard server, `open URL` asks LaunchServices (and Chrome then fetches the URL on the network the script can't reach), `osascript` asks Mail to send. Each one bypasses either the no-network rule or the spoken confirm. Measured inside the old sandbox: `pbcopy` worked, `open -a Calculator` worked, `NSPasteboard` read the clipboard.
+- **Fix:** `(deny appleevent-send)` and `(deny mach-lookup)` with an allowlist of 9 system services (preferences, logging, user lookup, fonts, CoreServices). Measured after: pbcopy, open, osascript (real events) and pasteboard reads all fail; Python, Pillow, PDFKit with Preview's Quartz filter, sips, textutil, cupsfilter and zip still work. Two new tests. The prompt tells the agent that only its tools reach notes, the clipboard and the Trash.
+- **Lesson:** "no network, no writes" is not a sandbox on macOS: a process's real reach is its IPC. Allowlist the services, don't denylist. And the eval found it, not the unit tests: check outcomes through the official effect channels, so a side door shows up as a failure.
+
 ### C-037 · The agent's first PDF task took 120 s, and its scripts imported modules that don't exist (Dec 10) ✅ resolved
 - **Symptom:** "compress this PDF" worked (1.2 MB → 128 KB) but took 120 s for 6 steps, and its pages came out twice the size. The next run died on a 429 after 4 steps, two of which were `import fitz` and `import PDFKit` (neither exists here).
 - **Root cause:** (1) `gemini-3.8-flash`, the newest model, was overloaded: 7–50 s per call, then 503 "high demand"; the tools took 0.6 s of the 120 s. (2) The free tier allows **5 requests/min per model**, and an agent task is 4–6 requests. (3) The model guessed library names from its training data (PyMuPDF, a "PDFKit" module) and didn't check what it changed.

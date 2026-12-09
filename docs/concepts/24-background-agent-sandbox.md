@@ -46,7 +46,12 @@ The kernel enforces a profile like this on the script and every child process:
 (allow default)
 (deny network*)                       ; scripts get no internet
 (deny file-write*)                    ; nothing can be written…
-(allow file-write* (subpath "<job>/out") (literal "/dev/null"))  ; …except the job's out/ folder
+(allow file-write* (subpath "<job>") (literal "/dev/null"))  ; …except the job folder
+(deny file-read* (subpath "~"))       ; home unreadable…
+(allow file-read* <job> <python runtime> <each chosen file>)  ; …except these
+(deny appleevent-send)                ; can't script other apps (C-038)
+(deny mach-lookup)                    ; no IPC to other processes…
+(allow mach-lookup (global-name "com.apple.cfprefsd.daemon" … 9 system services))
 ```
 Measured here (Dec 10): writing into `out/` worked; overwriting the original input, writing to `~`, and `curl` were all blocked with "Operation not permitted"; the whole sandboxed run took **20 ms**. So the originals are read-only *by the OS*, even if the model writes `os.remove(...)`.
 
@@ -95,6 +100,7 @@ Reads stay allowed (the script needs to read the chosen files). When the job fin
 
 ## Gotchas
 - `sandbox-exec` is marked deprecated in its man page but is what Apple's own tools and Chrome still use; keep the profile small and test it in CI.
+- **"No network, no writes" isn't enough (C-038):** with `(allow default)` a script can still ask other processes to act over Mach IPC and Apple Events: `pbcopy` (clipboard), `open URL` (Chrome fetches it for you), `osascript` (Mail sends for you). The profile now denies Apple Events and all Mach lookups except 9 system services. Interview line: *a macOS process's reach is its IPC, not just its files and sockets.*
 - A sandboxed script can't install packages (no network): the agent must use the stdlib plus what we bundle (pyobjc PDFKit/Quartz, `sips`, `textutil`…). Say so in its prompt.
 - Long outputs blow the context: trim to the tail, keep the error lines.
 - A cancelled task must kill the child process group, or the script keeps running after "ruko".
