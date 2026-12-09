@@ -24,6 +24,7 @@ Each concept gets a crash lesson right before the code that uses it (see learnin
 | 15 | [Tool calling, agent loops, risk gating](15-tool-calling-risk-gating.md) (D-033) | 7 · Dec 8 | 📝 |
 | 22 | [Slot filling: the LLM extracts, code does the date math](22-slot-filling-dates.md) (D-036) | 8 · Dec 9 | 📝 |
 | 23 | [What a PDF is, and how merging works](23-pdf-merge.md) (D-037) | 8 · Dec 9 | 📝 |
+| 24 | [The background agent: agent loop, sandbox, one permission gate](24-background-agent-sandbox.md) (D-038) | Dec 10 | 📝 |
 | 16 | Wake word / keyword spotting (FAR/FRR) | 7 · Dec 8 | ☐ |
 | 17 | CDP and Playwright | 8 · Dec 9 | ☐ |
 | 18 | Evals: success rate, flakiness | 8 · Dec 9 | ☐ |

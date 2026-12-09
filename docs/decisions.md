@@ -236,7 +236,7 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Choice:** no fixed ship date; build for the better product (user's call). Keep the fast typed tools as the < 1 s lane, and add a general lane: `do_task(goal)` hands anything else to a background coding agent in a macOS sandbox, with its permission hook wired to the same spoken `ConfirmGate` and the kill switch. Roadmap v2 in `docs/plan.md` (M0–M6).
 - **Trade-off:** the agent lane is slow (10–60 s) and costs per task with a strong model, so the fast lane stays for common actions and the voice loop never waits on the agent.
 - **Rejected:** keep hand-building tools (never reaches "anything"); let the fast 27B voice model write and run scripts itself (weak at code, and it would block the < 1 s turn).
-- **Open:** the agent brain (Claude Agent SDK recommended; Gemini already has a key). Verify the SDK's permission-hook API against the installed version before building.
+- **Agent brain (user's call, Dec 10): Gemini**, `gemini-3.8-flash` (the newest model this key lists), through `google-genai` 3.6.1 with automatic function calling off, so our own loop sits between the model and every tool. The risk gate is our executor's (no SDK permission hook needed). Sandbox: `sandbox-exec` with no network and writes only to the job's `out/` folder (measured: original, home and network writes blocked; 20 ms). Claude Agent SDK rejected for now: paid per task, new key. Concept note 24.
 
 ### D-037 · Merge PDFs: PDFKit in-process, reversible, never overwrite (Day 8) ✅ Decided
 - **Context:** task 2, select or point at 2+ PDFs → "इन दोनों को merge करो" → one PDF next to them.
