@@ -61,6 +61,19 @@ dry_run = false
 confirm_secs = 20.0      # a parked action expires: silence or a late "haan" does nothing
 max_steps = 6            # tool calls per user turn, then ask the human
 
+[agent.worker]            # M1: the background agent behind do_task (D-038, concept 24)
+enabled = true
+# Dec 10: gemini-3.8-flash answered in 7–50 s and 503'd ("high demand"); 3.5-flash: 1.1–3.9 s
+model = "gemini-3.5-flash"
+# Free tier: 5 requests/min per model, so a 429 moves the call to the next model (D-038)
+fallback_models = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"]
+thinking_level = "LOW"   # 3.8-flash rejects MINIMAL; LOW is enough to write a script
+max_steps = 12           # model calls per task, then it says it couldn't finish
+script_secs = 30.0       # one script, then it's killed
+task_secs = 180.0        # the whole task
+confirm_secs = 20.0      # a trash readback waits this long for a yes
+answer_secs = 30.0       # ask_user waits this long
+
 [stt]
 provider = "sarvam"            # sarvam | deepgram
 

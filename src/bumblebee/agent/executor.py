@@ -59,7 +59,20 @@ ACTION_STEMS = (
     "चालू", "chalu", "start", "merge", "मर्ज", "जोड़", "combine",
     "zip", "move", "मूव", "reminder", "रिमाइंडर", "याद दिला", "yaad dila",
     "बंद", "band kar", "close", "quit",
+    # do_task (M1): verbs for any other job
+    "compress", "कंप्रेस", "convert", "कन्वर्ट", "resize", "रीसाइज़", "छोटा कर", "chhota kar",
+    "split", "rotate", "extract", "rename", "draft", "ड्राफ्ट", "लिख", "likh", "बना", "bana",
+    "post", "पोस्ट", "email", "ईमेल", "pdf", "photo", "फोटो", "image",
 )  # fmt: skip
+
+
+STOP_WORDS = {"रुको", "रुक", "ruko", "ruk", "stop", "cancel", "कैंसल", "रहने", "rehne", "बस", "bas"}
+
+
+def is_stop(text: str) -> bool:
+    """A short stop command while a background task runs ("ruko", "stop it", "रहने दो")."""
+    words = _WORD.findall(text.strip().lower())
+    return 0 < len(words) <= 4 and any(w in STOP_WORDS for w in words)
 
 
 def is_clear_answer(text: str) -> bool:
@@ -109,6 +122,12 @@ class Pending:
     args: dict
     ask: str
     at: float
+    done: asyncio.Future | None = None  # set by the background agent, which awaits the outcome
+
+
+def _resolve(fut: asyncio.Future | None, outcome: str):
+    if fut is not None and not fut.done():
+        fut.set_result(outcome)
 
 
 def _name_key(name: str) -> str:
@@ -142,6 +161,8 @@ class Executor:
         self.pending: Pending | None = None
         self.say_now = ""  # set by decide(): a line to speak instead of running the LLM
         self._steps = 0  # tool calls since the user last spoke
+        self.question: asyncio.Future | None = None  # the agent asked the user something
+        self.agent = None  # the background worker (do_task), if any: "ruko" cancels it
 
     def new_turn(self):
         self._steps = 0
@@ -167,8 +188,9 @@ class Executor:
         named = [a for a in allowed if key in (_name_key(Path(a).name), _name_key(Path(a).stem))]
         return named[0] if len(named) == 1 else None
 
-    async def call(self, name: str, args: dict) -> dict:
-        """A tool call from the model. Never raises: errors go back to the model as text."""
+    async def call(self, name: str, args: dict, allowed: list[str] | None = None) -> dict:
+        """A tool call from the model. Never raises: errors go back to the model as text.
+        `allowed`: the files a background job was given (instead of pointed/selected now)."""
         tool = self.tools.get(name)
         if tool is None:
             return self._log("refused", name, args, error="unknown tool")
@@ -177,7 +199,9 @@ class Executor:
             return self._log("refused", name, args, error="step limit: ask the user what to do")
         if tool.files_arg:
             given = args.get(tool.files_arg) or []
-            if given:
+            if allowed is not None:
+                paths = [self._match(p, allowed) for p in given] if given else list(allowed)
+            elif given:
                 allowed = await self._allowed()
                 paths = [self._match(p, allowed) for p in given]
             else:  # no paths: what is selected in Finder, else what the user points at
@@ -213,15 +237,21 @@ class Executor:
         # ("Done: (dry run) would trash_files") and later called the dry run "no permission".
         if time.monotonic() - p.at > self._confirm_secs:
             self._log("expired", p.tool.name, p.args)
+            _resolve(p.done, "no answer in time: nothing was done")
             return _say(
                 "The request timed out; nothing was done.",
                 "वो request पुरानी हो गई, कुछ नहीं किया। फिर से बोलो।",
             )
         if not is_yes(said):
             self._log("declined", p.tool.name, p.args, said=said[:80])
+            _resolve(p.done, f"the user did not confirm (said: {said[:80]!r}): nothing was done")
             return _say("Not confirmed, so nothing was done.", "ठीक है, नहीं किया।")
         self._log("confirmed", p.tool.name, p.args, said=said[:80])
         r = await self._run(p.tool, p.args)
+        _resolve(
+            p.done,
+            f"confirmed by the user; {r.get('status')}: {r.get('result') or r.get('error', '')}",
+        )
         if r.get("status") != "done":
             return f"Tried, but it failed: {r.get('error', '')}. Tell the user plainly in one line."
         if r.get("dry_run"):
@@ -334,6 +364,10 @@ class ConfirmGate(FrameProcessor):
         if isinstance(last, dict) and last.get("role") == "user":
             said = str(last.get("content", "")).split("\n\n<screen")[0]
         frame.context.set_tools(self._schemas if wants_action(said) else NOT_GIVEN)
+        q = self._ex.question
+        if q is not None and not q.done() and said:  # the background agent asked: answer it
+            q.set_result(said)
+            return "ठीक है।"
         if self._ex.pending is not None and said:
             note = await self._ex.decide(said)
             if note:
@@ -342,4 +376,9 @@ class ConfirmGate(FrameProcessor):
                 frame.context.set_messages([*msgs[:-1], last])
             if self._ex.say_now:  # a clear yes and it worked: nothing for the LLM to add
                 return self._ex.say_now
+            return ""
+        agent = self._ex.agent
+        if agent is not None and agent.busy and is_stop(said):  # kill switch for do_task
+            agent.cancel()
+            return "ठीक है, रोक दिया।"
         return ""

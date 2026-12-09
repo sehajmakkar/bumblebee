@@ -15,6 +15,7 @@ from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
 from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADParams
+from pipecat.frames.frames import TTSSpeakFrame
 from pipecat.observers.user_bot_latency_observer import MeasuredFrom, UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
@@ -31,6 +32,7 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.agent.executor import ConfirmGate, Executor, is_clear_answer
 from bumblebee.agent.tools import default_tools, finder_selection
+from bumblebee.agent.worker import AgentWorker
 from bumblebee.config import ROOT, load_config
 from bumblebee.context.injector import ContextPrefetcher, ScreenContext
 from bumblebee.context.pointing import PointerTracker
@@ -149,7 +151,7 @@ def build_task(cfg: dict) -> PipelineWorker:
     # Turn STOP: Smart Turn v3 (audio model) + Hinglish transcript check (hinglish_turn.py)
     # Day 7: the executor (concept 15, D-033): tools the LLM may call, gated by risk class
     ag = cfg.get("agent", {})
-    executor = None
+    executor = agent = None
     if ag.get("enabled", False):
         executor = Executor(
             default_tools(),
@@ -160,6 +162,10 @@ def build_task(cfg: dict) -> PipelineWorker:
             max_steps=ag.get("max_steps", 6),
             selected=finder_selection,
         )
+        if ag.get("worker", {}).get("enabled", False):  # M1: do_task → background agent
+            agent = AgentWorker(executor, ag["worker"], ROOT / "logs" / "agent.jsonl", RUN_ID)
+            executor.agent = agent
+            executor.tools["do_task"] = agent.tool()
         executor.register(llm)
     context = LLMContext()  # tools are attached per turn by ConfirmGate (command words only)
 
@@ -336,6 +342,8 @@ def build_task(cfg: dict) -> PipelineWorker:
         idle_timeout_secs=None,  # don't auto-quit when you go quiet
     )
     worker.gate = gate
+    if agent is not None:  # the agent speaks when its task ends, outside any user turn
+        agent.speak = lambda text: worker.queue_frames([TTSSpeakFrame(text)])
 
     async def warm_up():  # run at startup, overlapping pipeline start-up
         await asyncio.gather(
