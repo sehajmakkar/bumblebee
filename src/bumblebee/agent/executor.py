@@ -81,8 +81,80 @@ def is_clear_answer(text: str) -> bool:
     return is_yes(text) or (0 < len(words) <= 3 and any(w in NO_WORDS for w in words))
 
 
+# Questions whose answer changes with time (D-040). Given the choice, the model skipped the tool
+# on about half of these and invented news and prices (Dec 10), so clear ones *must* search:
+# only the matching tool is offered, and tool_choice names it. Soft ones just offer it.
+WEATHER_STEMS = ("weather", "मौसम", "mausam", "बारिश", "barish", "forecast")
+FACT_STEMS = (
+    "news", "न्यूज़", "खबर", "ख़बर", "khabar", "headline", "score", "स्कोर", "जीता", "जीती", "jeeta",
+    "price", "प्राइस", "rate", "रेट", "stock", "latest", "लेटेस्ट", "ceo", "president",
+    "prime minister", "प्रधानमंत्री", "मुख्यमंत्री", "राष्ट्रपति", "bitcoin", "पता कर", "pata kar",
+    "look up",
+)  # fmt: skip
+SOFT_STEMS = (
+    "temperature", "तापमान", "ठंड", "गर्मी", "match", "मैच", "भाव", "शेयर", "current", "करंट",
+    "release", "version", "internet", "इंटरनेट", "online",
+)  # fmt: skip
+FILLER_SECS = 0.4  # a search takes ≈ 0.7 s, plus a second LLM call
+LIVE_MEMORY = 3  # user turns a live question stays open for follow-ups ("और कल?")
+
+
+def _any_stem(stems: tuple[str, ...]) -> re.Pattern:
+    """English stems start a word ("rate", not "generate"); Hindi ones may sit anywhere."""
+    return re.compile(
+        "|".join(rf"\b{re.escape(s)}" if s.isascii() else re.escape(s) for s in stems)
+    )
+
+
+_WEATHER, _FACT, _SOFT = map(_any_stem, (WEATHER_STEMS, FACT_STEMS, SOFT_STEMS))
+# "ये price क्या है?" is about the screen, "rate क्या होता है?" is a definition: don't force those
+_NOT_LIVE = re.compile(
+    r"(?:^|\s)(?:ये|यह|इस\S*|यहाँ|यहां|this|here|screen|स्क्रीन)(?=\s|$)|क्या होत[ाीे]|मतलब|meaning"
+)
+_FOLLOW_UP = re.compile(r"^(?:और|aur|and)\b|^और\s|(?:^|\s)(?:कल|आज|kal|tomorrow|today)(?=\W|$)")
+
+
+def live_tools(said: str, before: list[str] = (), asked: bool = False) -> tuple[set[str], bool]:
+    """(which live tools to offer, must the model call one).
+
+    before: what the user said in earlier turns, newest first. asked: the bot's last line was
+    a question ("कौन से शहर का?"), so a short answer carries on that live question."""
+    t = said.lower().strip()
+    weather, fact = bool(_WEATHER.search(t)), bool(_FACT.search(t))
+    if weather or fact:
+        return {"weather"} if weather else {"look_up"}, not _NOT_LIVE.search(t)
+    if _SOFT.search(t):
+        return {"look_up", "weather"}, False
+    for earlier in before[:LIVE_MEMORY]:
+        names, _ = live_tools(earlier)
+        if names:
+            short = len(t.split()) <= 4 and not is_clear_answer(t)
+            return names, bool(short and (asked or _FOLLOW_UP.search(t)))
+    return set(), False
+
+
+# "आज weather कैसा है?": nothing in it can be a city, and the model would pick one itself
+_NO_CITY = set(
+    "weather मौसम mausam बारिश barish forecast आज अभी कल aaj abhi kal today tomorrow now का की के "
+    "ka ki ke में mein कैसा कैसी kaisa है हैं hai होगा होगी hoga hogi रहेगा क्या kya बताओ बता बताना "
+    "batao दो do ज़रा जरा zara बाहर bahar यार yaar भाई bhai the what is what's s how how's it will "
+    "rain like outside and और भी तो to चेक check कर karo करो please मुझे bumblebee".split()
+)
+
+
+def no_city(text: str) -> bool:
+    return all(w in _NO_CITY for w in _WORD.findall(text.lower()))
+
+
+def user_text(msg) -> str:
+    """What the user said in a message, without the <screen> block."""
+    if not isinstance(msg, dict) or msg.get("role") != "user":
+        return ""
+    return str(msg.get("content", "")).split("\n\n<screen")[0]
+
+
 def wants_action(text: str) -> bool:
-    t = text.lower()
+    t = text.lower().replace("openai", "")  # a name, not "open"
     return any(s in t for s in ACTION_STEMS)
 
 
@@ -103,13 +175,14 @@ class Tool:
     risk: str  # read | reversible | consequential
     description: str
     params: dict  # JSON-schema properties
-    run: Callable[[dict], Awaitable[str]]  # → short result for the model
+    run: Callable[[dict], Awaitable[str | dict]]  # → short result for the model
     required: list[str] = field(default_factory=list)
     readback: Callable[[dict], str] | None = None  # consequential: what to ask, in Hinglish
     files_arg: str = ""  # name of an argument that must hold only pointed/selected files
     # The line to say when it worked, from (args, result). With one, the reply is spoken at
     # once instead of by a second LLM call (≈ 0.4–1.0 s saved per action, Dec 8 15:47)
-    said_done: Callable[[dict, str], str] | None = None
+    said_done: Callable[[dict, str | dict], str] | None = None
+    filler: str = ""  # said only if the tool is still running after FILLER_SECS
 
     def __post_init__(self):
         assert self.risk in RISKS, self.risk
@@ -277,7 +350,7 @@ class Executor:
             return self._log("failed", tool.name, args, error=str(e)[:200])
         r = self._log("done", tool.name, args, result=result, ms=(time.perf_counter() - t0) * 1000)
         if tool.said_done and tool.risk != "consequential":  # consequential: said via decide()
-            r["say"] = tool.said_done(args, str(result))
+            r["say"] = tool.said_done(args, result)
         return r
 
     def _log(self, event: str, name: str, args: dict, **extra) -> dict:
@@ -300,7 +373,8 @@ class Executor:
             }
         return {"status": event}
 
-    def schemas(self):
+    def schemas(self, names: set[str] | None = None):
+        """All tools, or only the named ones."""
         from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
         from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 
@@ -313,6 +387,7 @@ class Executor:
                     required=t.required,
                 )
                 for t in self.tools.values()
+                if names is None or t.name in names
             ]
         )
 
@@ -322,7 +397,21 @@ class Executor:
         from pipecat.frames.frames import FunctionCallResultProperties, TTSSpeakFrame
 
         async def handler(params):
-            result = await self.call(params.function_name, dict(params.arguments or {}))
+            tool = self.tools.get(params.function_name)
+            work = asyncio.create_task(
+                self.call(params.function_name, dict(params.arguments or {}))
+            )
+            try:
+                if tool and tool.filler:
+                    done, _ = await asyncio.wait({work}, timeout=FILLER_SECS)
+                    if not done:  # said, but not part of the answer: kept out of history
+                        await params.llm.push_frame(
+                            TTSSpeakFrame(tool.filler, append_to_context=False)
+                        )
+                result = await work
+            finally:
+                if not work.done():  # barge-in: the kill switch reaches the tool itself
+                    work.cancel()
             say = result.pop("say", "")
             if not say:  # refused / failed: the model explains it
                 await params.result_callback(result)
@@ -360,10 +449,30 @@ class ConfirmGate(FrameProcessor):
     async def _decide(self, frame):
         msgs = frame.context.get_messages()
         last = msgs[-1] if msgs else None
-        said = ""
-        if isinstance(last, dict) and last.get("role") == "user":
-            said = str(last.get("content", "")).split("\n\n<screen")[0]
-        frame.context.set_tools(self._schemas if wants_action(said) else NOT_GIVEN)
+        said = user_text(last)
+        tools, names, must = NOT_GIVEN, set(), False
+        if wants_action(said):
+            tools = self._schemas
+        elif said:
+            before = [t for m in reversed(msgs[:-1]) if (t := user_text(m))]
+            prev = msgs[-2] if len(msgs) > 1 and isinstance(msgs[-2], dict) else {}
+            asked = prev.get("role") == "assistant" and "?" in str(prev.get("content") or "")[-3:]
+            names, must = live_tools(said, before, asked)
+            names &= self._ex.tools.keys()  # no Tavily key: no live tools
+            must = must and bool(names)
+            if names:
+                tools = self._ex.schemas(names)
+            if must and names == {"weather"} and no_city(said):
+                earlier = any(_WEATHER.search(t.lower()) for t in before[:LIVE_MEMORY])
+                if not earlier:
+                    frame.context.set_tool_choice(NOT_GIVEN)
+                    frame.context.set_tools(NOT_GIVEN)
+                    return "कौन से शहर का?"
+        # Not on the turn after the tool ran (said is empty there): that one must answer
+        # Named, not "required": Groq garbled 1 in 8 of those calls, 0 in 8 named (Dec 10)
+        one = {"type": "function", "function": {"name": min(names)}} if must else NOT_GIVEN
+        frame.context.set_tool_choice(one)
+        frame.context.set_tools(tools)
         q = self._ex.question
         if q is not None and not q.done() and said:  # the background agent asked: answer it
             q.set_result(said)

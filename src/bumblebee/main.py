@@ -31,6 +31,7 @@ from pipecat.turns.user_start.vad_user_turn_start_strategy import VADUserTurnSta
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from bumblebee.agent.executor import ConfirmGate, Executor, is_clear_answer
+from bumblebee.agent.search import Search
 from bumblebee.agent.tools import default_tools, finder_selection
 from bumblebee.agent.worker import AgentWorker
 from bumblebee.config import ROOT, load_config
@@ -162,8 +163,13 @@ def build_task(cfg: dict) -> PipelineWorker:
             max_steps=ag.get("max_steps", 6),
             selected=finder_selection,
         )
+        search = Search(cfg.get("search", {}))
+        if os.environ.get("TAVILY_API_KEY"):  # D-040: live facts and weather
+            executor.tools |= {t.name: t for t in search.tools()}
         if ag.get("worker", {}).get("enabled", False):  # M1: do_task → background agent
-            agent = AgentWorker(executor, ag["worker"], ROOT / "logs" / "agent.jsonl", RUN_ID)
+            agent = AgentWorker(
+                executor, ag["worker"], ROOT / "logs" / "agent.jsonl", RUN_ID, search=search
+            )
             executor.agent = agent
             executor.tools["do_task"] = agent.tool()
         executor.register(llm)

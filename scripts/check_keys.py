@@ -49,6 +49,13 @@ CHECKS = {
         lambda k: {"Authorization": f"Bearer {k}"},
         None,
     ),
+    "Tavily": (
+        "TAVILY_API_KEY",
+        "GET",
+        "https://api.tavily.com/usage",
+        lambda k: {"Authorization": f"Bearer {k}"},
+        None,
+    ),
     "Cerebras": (
         "CEREBRAS_API_KEY",
         "GET",

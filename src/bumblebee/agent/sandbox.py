@@ -52,6 +52,7 @@ def runtime_paths() -> list[Path]:
 class Job:
     dir: Path
     inputs: list[Path]  # the files the user chose: readable, never writable
+    searches: int = 0  # web searches this task has made
     declined: bool = False  # the user said no to a consequential step in this task
 
     @classmethod

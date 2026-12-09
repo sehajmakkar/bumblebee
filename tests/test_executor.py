@@ -148,15 +148,15 @@ def test_malformed_tool_call_is_sampled_again():
         )
 
     class Stream:
-        def __init__(self, chunks, fail=False):
-            self.chunks, self.fail, self.closed = chunks, fail, False
+        def __init__(self, chunks, fail=False, why="tool call validation failed: missing 'name'"):
+            self.chunks, self.fail, self.closed, self.why = chunks, fail, False, why
 
         async def __aiter__(self):
             for c in self.chunks:
                 yield c
             if self.fail:
                 req = httpx.Request("POST", "https://x")
-                raise openai.APIError("tool call validation failed: missing 'name'", req, body=None)
+                raise openai.APIError(self.why, req, body=None)
 
         async def close(self):
             self.closed = True
@@ -169,6 +169,9 @@ def test_malformed_tool_call_is_sampled_again():
 
     first = Stream([chunk(None)], fail=True)
     assert asyncio.run(collect(first)) == [None, "ok"] and first.closed
+    # Groq's other wording for the same thing, on a forced call (Dec 10)
+    first = Stream([chunk(None)], fail=True, why="Failed to call a function. Please adjust")
+    assert asyncio.run(collect(first)) == [None, "ok"]
     with pytest.raises(openai.APIError):  # text already spoken: don't double it
         asyncio.run(collect(Stream([chunk("हाँ")], fail=True)))
 

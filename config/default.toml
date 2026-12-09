@@ -73,6 +73,15 @@ script_secs = 30.0       # one script, then it's killed
 task_secs = 180.0        # the whole task
 confirm_secs = 20.0      # a trash readback waits this long for a yes
 answer_secs = 30.0       # ask_user waits this long
+max_searches = 5         # web searches per task (1 Tavily credit each, 1,000 free a month)
+
+[search]                  # D-040: look_up (voice) and web_search (agent), Tavily
+depth = "fast"           # ≈ 0.7 s; ultra-fast ≈ 0.35 s but poor pages; basic 0.8–4 s
+results = 4
+chars = 350              # per page, voice: the second LLM call pays for these on Groq's ITPM
+deep_chars = 900         # per page, background agent
+secs = 4.0               # voice: past this the bot says it couldn't look it up
+deep_secs = 15.0
 
 [stt]
 provider = "sarvam"            # sarvam | deepgram

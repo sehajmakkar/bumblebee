@@ -62,8 +62,8 @@ def fallback_params(params: dict, c: dict) -> dict:
 
 async def _retry_bad_tool_call(first, again):
     """Groq checks tool calls server-side and fails the stream (APIError, mid-stream) when the
-    model leaves out a required argument: seen 1 in 7 probes. If nothing was streamed yet,
-    sample once more instead of going silent."""
+    model leaves out a required argument or garbles the tool's name: seen 1 in 7 probes. If
+    nothing was streamed yet, sample once more instead of going silent."""
     started = False
     try:
         async for chunk in first:
@@ -71,7 +71,8 @@ async def _retry_bad_tool_call(first, again):
             started = started or bool(d and (d.content or d.tool_calls))
             yield chunk
     except Exception as e:  # openai.APIError (openai is imported lazily in this module)
-        if started or type(e).__name__ != "APIError" or "tool call validation" not in str(e):
+        bad_call = "tool call validation" in str(e) or "Failed to call a function" in str(e)
+        if started or type(e).__name__ != "APIError" or not bad_call:
             raise
         logger.warning(f"🔁 Groq rejected a malformed tool call, sampling again: {str(e)[:120]}")
         async for chunk in await again():
