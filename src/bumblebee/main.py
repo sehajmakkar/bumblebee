@@ -65,6 +65,7 @@ from bumblebee.pipeline.reply_history import (
 )
 from bumblebee.pipeline.script_filter import ScriptFilter
 from bumblebee.pipeline.think_filter import ThinkFilter
+from bumblebee.pipeline.thought_filter import ThoughtFilter
 from bumblebee.pipeline.turn_capture import TurnCapture
 from bumblebee.providers import make_llm, make_stt, make_tts, warm_up_llm
 
@@ -305,6 +306,8 @@ def build_task(cfg: dict) -> PipelineWorker:
             *([ConfirmGate(executor)] if executor else []),  # a parked action: your words decide
             llm,  # context → streamed text tokens
             ThinkFilter(),  # never speak <think>…</think> (C-009)
+            # …nor planning without the tags: "I should use do_task" (C-041)
+            ThoughtFilter(context, tuple(executor.tools) if executor else ()),
             ScriptFilter(),  # only Devanagari + Latin reach the TTS (Bengali/Korean/Cyrillic leaks)
             EmptyReplyGuard(cfg["llm"]["empty_reply_fallback"]),  # every turn speaks (C-011)
             recorder,  # the reply as generated, for the history fix (C-015)
