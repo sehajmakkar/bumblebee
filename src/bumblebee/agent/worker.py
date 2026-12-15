@@ -7,7 +7,14 @@ sits between the model and every tool (automatic function calling is off):
 - scripts run sandboxed: no network, originals read-only, results only in the job's out/;
 - drafts go to Notes or the clipboard, never sent or posted (there is no tool for it);
 - trashing goes through the executor's ConfirmGate: the user must say yes out loud;
-- step limit, per-script timeout, task timeout; "ruko" cancels the task and kills the script.
+- step limit, per-script timeout, task timeout; "ruko" cancels the jobs and kills the scripts.
+
+Several jobs at once (D-041, concept 26): a job is mostly waiting for Gemini (0.5 s of scripts
+in a 180 s job, Dec 15), so each one is an asyncio task and they overlap while they wait.
+- own per job: folder, sandbox, scripts, time limit, name. Nothing to lock there;
+- shared: the voice and the confirm gate (`_mouth`: one question at a time, nobody talks over
+  it, so a "haan" can't reach the wrong job), the results folder, Gemini's rate limits;
+- `max_parallel` run, the rest wait in line: never "I'm busy".
 Each step is logged to logs/agent.jsonl (the M2 window will show the same events).
 """
 
@@ -20,6 +27,7 @@ import subprocess
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from loguru import logger
@@ -51,6 +59,18 @@ Where your code runs (a sandbox, enforced by the OS):
   PDF smaller (Preview's filter): import Quartz; f = Quartz.QuartzFilter.quartzFilterWithURL_(
     NSURL.fileURLWithPath_("/System/Library/Filters/Reduce File Size.qfilter"));
     doc.writeToFile_withOptions_(out, {"QuartzFilter": f})
+  PDF → Word (tested; keeps text, bold and sizes, not pictures), in one script:
+    import AppKit; t = AppKit.NSMutableAttributedString.alloc().init()
+    for i in range(doc.pageCount()):
+        if i: t.appendAttributedString_(
+            AppKit.NSAttributedString.alloc().initWithString_("\n\f"))
+        t.appendAttributedString_(doc.pageAtIndex_(i).attributedString())
+    data, err = t.dataFromRange_documentAttributes_error_((0, t.length()),
+        {AppKit.NSDocumentTypeDocumentAttribute: AppKit.NSOfficeOpenXMLTextDocumentType}, None)
+    data.writeToFile_atomically_("out/name.docx", True)
+    Then check: textutil -convert txt -stdout out/name.docx. If doc.string() is empty it is a
+    scan: finish with ok=false and say so.
+  Word ↔ text/RTF/HTML: textutil -convert docx|txt|rtf|html in -output out/name.ext
   PDF text: doc.string(). Text file → PDF: cupsfilter -m application/pdf in.txt > out/x.pdf
   The filter can make already-compressed PDFs bigger: compare sizes. If you rebuild a PDF
   from page images, keep each page's size in points: PIL save(..., "PDF", resolution=dpi)
@@ -228,6 +248,32 @@ def deliver(
     return moved
 
 
+@dataclass
+class Running:
+    """A job the user started by voice and that isn't over yet."""
+
+    label: str  # how it's called out loud: "Word file"
+    goal: str
+    files: list[str]
+    task: asyncio.Task | None = None
+    t0: float | None = None  # None = still waiting in line
+
+
+NUMBERS = ["", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ", "दस"]
+_WORDS = re.compile(r"[\w\u0900-\u097F]+")
+
+
+def _join(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " और " + names[-1]
+
+
+def _how_long(secs: float) -> str:
+    n = int(secs // 60)
+    if n == 0:
+        return "अभी एक मिनट भी नहीं हुआ"
+    return f"{NUMBERS[n] if n < len(NUMBERS) else n} मिनट {'हो गया' if n == 1 else 'हो गए'}"
+
+
 class AgentWorker:
     def __init__(
         self,
@@ -250,15 +296,18 @@ class AgentWorker:
         self._search = search or Search()
         self._downloads = downloads  # where results go when no file was chosen
         self._effects = {"new_note": _new_note, "copy_to_clipboard": _copy} | (effects or {})
-        self._task: asyncio.Task | None = None
+        self.jobs: list[Running] = []  # started by voice, not over yet
+        self._slots = asyncio.Semaphore(cfg.get("max_parallel", 3))
+        self._mouth = asyncio.Lock()  # held while a job speaks, or waits for the user's answer
+        self._delivering = asyncio.Lock()  # two jobs must not pick the same free file name
         self._client = None
         self._cool: dict[str, float] = {}  # model → monotonic time it may be used again
-        self.waited_ms = 0.0  # this task's time lost to rate limits and failed calls
+        self._slow: dict[str, float] = {}  # model → try it last until then (it took too long)
         self.last: dict = {}  # the last task's summary (evals read it)
 
     @property
     def busy(self) -> bool:
-        return self._task is not None and not self._task.done()
+        return bool(self.jobs)
 
     def _gemini(self):
         if self._client is None:
@@ -268,49 +317,116 @@ class AgentWorker:
         return self._client
 
     # ── the voice side ────────────────────────────────────────────────────────────────────
-    async def start(self, goal: str, files: list[str]) -> str:
-        """do_task: start in the background, return the line to say now."""
-        if self.busy:
-            return "एक काम पहले से चल रहा है, वो ख़त्म होने दो या 'रुको' बोलो।"
-        self._task = asyncio.create_task(self.run(goal, files))
+    async def start(self, goal: str, files: list[str], label: str = "") -> str:
+        """do_task: start in the background (or line up), return the line to say now."""
+        label = devanagari(label.strip())[:30] or "काम"
+        for j in self.jobs:  # "हाँ कर दे" after it started: the model sometimes calls again
+            if j.goal == goal or (files and j.files == files and j.label == label != "काम"):
+                return "वो तो चल ही रहा है, हो जाने पे बताता हूँ।"
+        others = len(self.jobs)
+        full = others >= self._cfg.get("max_parallel", 3)
+        job = Running(label, goal, files)
+        self.jobs.append(job)
+        job.task = asyncio.create_task(self._in_turn(job))
+        # not a `finally` in the task: "ruko" before its first step means it never runs
+        job.task.add_done_callback(lambda _: self.jobs.remove(job))
+        if full:
+            return "ठीक है, line में लगा दिया, जगह मिलते ही शुरू करता हूँ।"
+        if others:
+            return "ठीक है, ये भी साथ में कर रहा हूँ, हो जाने पे बताता हूँ।"
         return "ठीक है, कर रहा हूँ, हो जाने पे बताता हूँ।"
+
+    async def _in_turn(self, job: Running):
+        """Wait for one of the `max_parallel` places, then run. The time limit starts there."""
+        async with self._slots:
+            job.t0 = time.monotonic()
+            await self.run(job.goal, job.files, job.label)
 
     def tool(self) -> Tool:
         """do_task, for the voice brain: starts the job and says so at once (no 2nd LLM call)."""
 
         async def run(args: dict) -> str:
             files = await self._ex._allowed()  # pointed at + selected in Finder, right now
-            return await self.start(str(args.get("goal", "")).strip(), files)
+            goal, label = str(args.get("goal", "")).strip(), str(args.get("name") or "")
+            return await self.start(goal, files, label)
 
         return Tool(
             "do_task", "reversible",
             "Do any other job on the Mac that no other tool does, in the background: work on "
             "the selected files (compress, convert, resize, split, rotate, extract text, zip…) "
             "or write a draft (LinkedIn post, email, message) into Notes. Put every detail "
-            "the user said into goal. Only when the user asks you to do it.",
-            {"goal": {"type": "string", "description": "the full task, in English"}},
+            "the user said into goal. Several can run at once: start a new one even if others "
+            "are running. Only when the user asks you to do it.",
+            {
+                "goal": {"type": "string", "description": "the full task, in English"},
+                "name": {"type": "string", "description": "always give it: what to call the job "
+                         "out loud, 1-3 words, e.g. Word file, LinkedIn post"},
+            },
             run, required=["goal"], said_done=lambda a, r: r,
         )  # fmt: skip
 
-    def cancel(self) -> bool:
-        if not self.busy:
-            return False
-        self._task.cancel()
-        return True
+    def _named(self, said: str) -> list[Running]:
+        """The jobs whose name shares a word with what was said ("LinkedIn वाला रोक दो")."""
+        words = set(_WORDS.findall(said.lower())) - {"काम"}
+        return [j for j in self.jobs if words & set(_WORDS.findall(j.label.lower()))]
 
-    async def _say(self, line: str):
+    def names_a_job(self, said: str) -> bool:
+        return bool(self._named(said))
+
+    def cancel(self, said: str = "") -> str:
+        """Stop the jobs named in `said`, or all of them. Returns the line to say."""
+        if not self.jobs:
+            return ""
+        named = self._named(said)
+        stop = named or list(self.jobs)
+        for j in stop:
+            j.task.cancel()
+        if named and len(named) < len(self.jobs):
+            return f"ठीक है, {_join([j.label for j in named])} रोक दिया।"
+        return "ठीक है, सब रोक दिया।" if len(stop) > 1 else "ठीक है, रोक दिया।"
+
+    def status_line(self) -> str:
+        """ "कब तक होगा?": from what is really running, never from the model."""
+        going = [j for j in self.jobs if j.t0 is not None]
+        waiting = [j.label for j in self.jobs if j.t0 is None]
+        if len(going) == 1:
+            secs = time.monotonic() - going[0].t0
+            line = f"{going[0].label} पे काम चल रहा है, {_how_long(secs)}।"
+        elif going:
+            n = len(going)
+            count = NUMBERS[n] if n < len(NUMBERS) else n
+            line = f"{count} काम चल रहे हैं: {_join([j.label for j in going])}।"
+        else:
+            line = ""
+        if waiting:
+            line += f" {_join(waiting)} line में {'है' if len(waiting) == 1 else 'हैं'}।"
+        return line.strip()
+
+    async def _speak(self, line: str):
         logger.info(f"🐝 agent says: {line}")
         if self.speak:
             await self.speak(line)
 
+    async def _quiet(self):
+        """Wait until no readback from the voice side is waiting for its yes."""
+        secs = self._cfg.get("confirm_secs", 20.0)
+        while (p := self._ex.pending) is not None and time.monotonic() - p.at < secs:  # noqa: ASYNC110
+            await asyncio.sleep(0.1)
+
+    async def _say(self, line: str):
+        """A result line. Waits while a question (any job's, or the voice's) is open."""
+        async with self._mouth:
+            await self._quiet()
+            await self._speak(line)
+
     # ── the loop ──────────────────────────────────────────────────────────────────────────
-    async def run(self, goal: str, files: list[str]) -> dict:
+    async def run(self, goal: str, files: list[str], label: str = "काम") -> dict:
         job_id = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         job = sandbox.Job.create(self._jobs, job_id, files)
         t0 = time.perf_counter()
-        self.waited_ms = 0.0
-        s = {"job": job_id, "goal": goal, "files": [str(p) for p in job.inputs], "steps": 0,
-             "tokens": 0, "status": "running", "tools": []}  # fmt: skip
+        s = {"job": job_id, "label": label, "wait_ms": 0, "goal": goal,
+             "files": [str(p) for p in job.inputs], "steps": 0, "tokens": 0,
+             "status": "running", "tools": []}  # fmt: skip
         self._event("start", s)
         try:
             async with asyncio.timeout(self._cfg.get("task_secs", 180)):
@@ -318,9 +434,10 @@ class AgentWorker:
             s["status"] = "done" if ok else "gave_up"
             moved = []
             if ok:  # a task that gave up leaves its partial files in the job folder
-                moved = await asyncio.to_thread(
-                    deliver, job.out, results, job.inputs, self._downloads
-                )
+                async with self._delivering:
+                    moved = await asyncio.to_thread(
+                        deliver, job.out, results, job.inputs, self._downloads
+                    )
                 s["delivered"] = [str(p) for p in moved]
             s["model_said"] = said
             said = speakable(said, moved, next_to_inputs=bool(job.inputs))
@@ -331,11 +448,11 @@ class AgentWorker:
             self._finish(s, t0)
             raise
         except TimeoutError:
-            s["status"], said = "timeout", "काम बहुत लंबा चल गया, रोक दिया।"
+            s["status"], said = "timeout", f"{label} में बहुत time लग गया, रोक दिया।"
         except Exception as e:  # the model or the API failed: say so, never crash the voice
             logger.exception("agent task failed")
             s["status"], s["error"] = "error", str(e)[:200]
-            said = "माफ़ करना, ये काम नहीं हो पाया।"
+            said = f"माफ़ करना, {label} नहीं हो पाया।"
         s["said"] = said
         self._finish(s, t0)
         await self._say(said)
@@ -343,7 +460,7 @@ class AgentWorker:
 
     def _finish(self, s: dict, t0: float):
         s["ms"] = round((time.perf_counter() - t0) * 1000)
-        s["wait_ms"] = round(self.waited_ms)  # rate limits: report work time = ms - wait_ms
+        s["wait_ms"] = round(s["wait_ms"])  # lost to limits and slow calls: work = ms - wait_ms
         self.last = s
         self._event("finish", s)
 
@@ -372,7 +489,8 @@ class AgentWorker:
         for step in range(1, self._cfg.get("max_steps", 12) + 1):
             s["steps"] = step
             t = time.perf_counter()
-            resp = await self._generate(model, contents, cfg)
+            resp, used, waited = await self._generate(model, contents, cfg)
+            s["wait_ms"] += waited
             llm_ms = (time.perf_counter() - t) * 1000
             u = resp.usage_metadata
             s["tokens"] += (u.total_token_count or 0) if u else 0
@@ -386,14 +504,15 @@ class AgentWorker:
                 t = time.perf_counter()
                 if c.name == "finish":
                     self._event("step", {"job": s["job"], "step": step, "tool": "finish",
-                                         "args": args, "llm_ms": round(llm_ms)})  # fmt: skip
+                                         "args": args, "llm_ms": round(llm_ms),
+                                         "model": used})  # fmt: skip
                     said, ok = str(args.get("say", "हो गया।"))[:200], bool(args.get("ok", True))
                     return said, ok, list(args.get("results") or [])
                 out = await self._tool(c.name, args, job, step)
                 s["tools"].append(c.name)
                 self._event("step", {
                     "job": s["job"], "step": step, "tool": c.name, "args": _short(args),
-                    "result": _short(out), "llm_ms": round(llm_ms),
+                    "result": _short(out), "llm_ms": round(llm_ms), "model": used,
                     "tool_ms": round((time.perf_counter() - t) * 1000),
                 })  # fmt: skip
                 parts.append(
@@ -405,35 +524,61 @@ class AgentWorker:
         return "बहुत steps हो गए, काम पूरा नहीं हुआ।", False, []
 
     async def _generate(self, model, contents, cfg):
-        """One model call. Gemini's free tier allows 5 requests/min *per model* (Dec 10), so
-        on a 429 or 503 the next model in the list takes the call; that model cools down for
-        the retry delay Google sends. If every model is cooling down, wait for the first."""
+        """One model call → (response, the model that answered, ms lost before it started).
+
+        An error (429, 5xx) moves the call to the next model, and that model cools down for
+        the retry delay Google sends: the free tier allows 5 requests/min *per model*.
+        Slow counts too (C-040: 18-88 s a call, and no error to react to): after `slow_secs`
+        the next model gets the same request and the first answer wins. The slow call keeps
+        running, so this is never slower than waiting for it. The cost is one extra request."""
         models = [model, *self._cfg.get("fallback_models", [])]
-        failures = 0
-        while failures < 8:  # the task timeout bounds the waiting
-            now = time.monotonic()
-            ready = [m for m in models if self._cool.get(m, 0) <= now]
-            if not ready:
-                wait = min(self._cool[m] for m in models) - now
-                logger.warning(f"🐝 every Gemini model rate-limited, waiting {wait:.0f} s")
-                await asyncio.sleep(wait)
-                self.waited_ms += wait * 1000
-                continue
-            m = ready[0]
-            t = time.perf_counter()
-            try:
-                return await self._gemini().aio.models.generate_content(
-                    model=m, contents=contents, config=cfg
+        slow_secs = self._cfg.get("slow_secs", 8.0)
+        t0, failures, more = time.monotonic(), 0, True
+        calls: dict[asyncio.Task, tuple[str, float]] = {}
+        try:
+            while True:  # the task timeout bounds the waiting
+                now = time.monotonic()
+                used = {m for m, _ in calls.values()}
+                ready = [m for m in models if self._cool.get(m, 0) <= now and m not in used]
+                ready.sort(key=lambda m: self._slow.get(m, 0) > now)  # stable: config order
+                if ready and (more or not calls):
+                    m, more = ready[0], False
+                    calls[asyncio.create_task(self._ask_model(m, contents, cfg))] = (m, now)
+                elif not calls:
+                    wait = min(self._cool[m] for m in models) - now
+                    logger.warning(f"🐝 every Gemini model rate-limited, waiting {wait:.0f} s")
+                    await asyncio.sleep(max(wait, 0))
+                    continue
+                done, _ = await asyncio.wait(
+                    calls, timeout=slow_secs, return_when=asyncio.FIRST_COMPLETED
                 )
-            except Exception as e:
-                code = getattr(e, "code", None)
-                self.waited_ms += (time.perf_counter() - t) * 1000  # a failed call is waiting
-                if code not in (429, 500, 503):
-                    raise
-                failures += 1
-                self._cool[m] = time.monotonic() + _retry_secs(e, code)
-                self._event("throttled", {"model": m, "code": code})
-        raise RuntimeError("Gemini unavailable: 8 failed calls in a row")
+                if not done:
+                    more = True
+                    for m, at in calls.values():
+                        if self._slow.get(m, 0) <= now and time.monotonic() - at >= slow_secs:
+                            self._slow[m] = time.monotonic() + self._cfg.get("slow_rest_secs", 120)
+                            self._event("slow", {"model": m, "secs": slow_secs})
+                for t in done:
+                    m, at = calls.pop(t)
+                    if (e := t.exception()) is None:
+                        return t.result(), m, (at - t0) * 1000
+                    code = getattr(e, "code", None)
+                    if code not in (429, 500, 503):
+                        raise e
+                    failures, more = failures + 1, True
+                    self._cool[m] = time.monotonic() + _retry_secs(e, code)
+                    self._event("throttled", {"model": m, "code": code})
+                if failures >= 8:
+                    raise RuntimeError("Gemini unavailable: 8 failed calls in a row")
+        finally:  # an answer, "ruko" or the time limit: drop the calls still open
+            for t in calls:
+                t.cancel()
+            await asyncio.gather(*calls, return_exceptions=True)
+
+    async def _ask_model(self, model, contents, cfg):
+        return await self._gemini().aio.models.generate_content(
+            model=model, contents=contents, config=cfg
+        )
 
     async def _tool(self, name: str, args: dict, job: sandbox.Job, step: int) -> dict:
         secs = self._cfg.get("script_secs", 30.0)
@@ -476,34 +621,39 @@ class AgentWorker:
         (or silence) is final for the rest of the task: the eval caught it asking twice."""
         if job.declined:
             return {"outcome": "the user already said no to deleting: do not ask again"}
-        r = await self._ex.call("trash_files", args, allowed=[str(p) for p in job.inputs])
-        if r.get("status") != "needs_confirmation" or self._ex.pending is None:
-            return r
-        fut = asyncio.get_running_loop().create_future()
-        pending = self._ex.pending
-        pending.done = fut
-        await self._say(r["say"])
-        try:
-            outcome = await asyncio.wait_for(fut, self._cfg.get("confirm_secs", 20.0) + 10)
-        except TimeoutError:
-            if self._ex.pending is pending:
-                self._ex.pending = None
-            outcome = "no answer: nothing was done"
+        async with self._mouth:  # one question at a time, until it's answered
+            await self._quiet()
+            r = await self._ex.call("trash_files", args, allowed=[str(p) for p in job.inputs])
+            if r.get("status") != "needs_confirmation" or self._ex.pending is None:
+                return r
+            fut = asyncio.get_running_loop().create_future()
+            pending = self._ex.pending
+            pending.done = fut
+            try:
+                await self._speak(r["say"])
+                outcome = await asyncio.wait_for(fut, self._cfg.get("confirm_secs", 20.0) + 10)
+            except TimeoutError:
+                outcome = "no answer: nothing was done"
+            finally:  # also when the job is stopped: a later "haan" must not run it
+                if self._ex.pending is pending:
+                    self._ex.pending = None
         if not outcome.startswith("confirmed"):
             job.declined = True
         return {"outcome": outcome}
 
     async def _ask(self, question: str) -> str:
-        fut = asyncio.get_running_loop().create_future()
-        self._ex.question = fut
-        await self._say(devanagari(question))
-        try:
-            return await asyncio.wait_for(fut, self._cfg.get("answer_secs", 30.0))
-        except TimeoutError:
-            return "(no answer)"
-        finally:
-            if self._ex.question is fut:
-                self._ex.question = None
+        async with self._mouth:
+            await self._quiet()
+            fut = asyncio.get_running_loop().create_future()
+            self._ex.question = fut
+            try:
+                await self._speak(devanagari(question))
+                return await asyncio.wait_for(fut, self._cfg.get("answer_secs", 30.0))
+            except TimeoutError:
+                return "(no answer)"
+            finally:
+                if self._ex.question is fut:
+                    self._ex.question = None
 
     def _event(self, event: str, row: dict):
         row = {"run": self._run_id, "ts": time.time(), "event": event, **row}

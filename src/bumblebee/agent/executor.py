@@ -66,13 +66,38 @@ ACTION_STEMS = (
 )  # fmt: skip
 
 
-STOP_WORDS = {"रुको", "रुक", "ruko", "ruk", "stop", "cancel", "कैंसल", "रहने", "rehne", "बस", "bas"}
+HARD_STOP = {"रुको", "रुक", "रोको", "रोक", "ruko", "ruk", "roko", "rok", "stop", "cancel", "कैंसल"}
+STOP_WORDS = HARD_STOP | {"रहने", "rehne", "बस", "bas"}
 
 
 def is_stop(text: str) -> bool:
     """A short stop command while a background task runs ("ruko", "stop it", "रहने दो")."""
     words = _WORD.findall(text.strip().lower())
     return 0 < len(words) <= 4 and any(w in STOP_WORDS for w in words)
+
+
+_STATUS = re.compile(
+    r"कब\s?तक|kab\s?tak|कहाँ तक|कहां तक|status|स्टेटस|progress|प्रोग्रेस|update|अपडेट|"
+    r"कितना (?:time|टाइम|समय|और)|कितनी देर|(?:हो गया|हो गई|हुआ|हुई|बना|बनी|बन गया|बन गई) क्या"
+)
+
+
+def asks_status(text: str) -> bool:
+    """ "कब तक होगा?", "उसका क्या update है?" while jobs run. Not "latest update of OpenAI"."""
+    t = text.lower()
+    words = _WORD.findall(t)
+    short = len(words) <= 4 and "क्या हुआ" in t
+    return len(words) <= 16 and bool(_STATUS.search(t) or short) and not live_tools(t)[0]
+
+
+def stops_agent(text: str, agent, asked: bool) -> bool:
+    """The kill switch for background jobs: "रुको", or a longer "LinkedIn वाला काम रोक दो".
+    asked: a question is open, where "बस पहली वाली" is an answer, not a stop."""
+    words = _WORD.findall(text.strip().lower())
+    hard = any(w in HARD_STOP for w in words)
+    if hard and len(words) <= 8 and agent.names_a_job(text):
+        return True
+    return is_stop(text) and (hard or not asked)
 
 
 def is_clear_answer(text: str) -> bool:
@@ -289,6 +314,8 @@ class Executor:
             args = {**args, tool.files_arg: paths}  # the real paths, frozen for the yes
         if tool.risk == "consequential":
             ask = tool.readback(args)
+            if self.pending is not None:  # a new question replaces the old one: tell its job
+                _resolve(self.pending.done, "the user asked for something else: nothing was done")
             self.pending = Pending(tool, dict(args), ask, time.monotonic())
             self._log("proposed", name, args, ask=ask)
             return {
@@ -473,7 +500,12 @@ class ConfirmGate(FrameProcessor):
         one = {"type": "function", "function": {"name": min(names)}} if must else NOT_GIVEN
         frame.context.set_tool_choice(one)
         frame.context.set_tools(tools)
-        q = self._ex.question
+        q, agent = self._ex.question, self._ex.agent
+        working = agent is not None and agent.busy
+        asking = (q is not None and not q.done()) or self._ex.pending is not None
+        if working and said and stops_agent(said, agent, asking):  # kill switch for do_task
+            await self._ex.decide("नहीं")  # an open readback is a no
+            return agent.cancel(said)
         if q is not None and not q.done() and said:  # the background agent asked: answer it
             q.set_result(said)
             return "ठीक है।"
@@ -486,8 +518,6 @@ class ConfirmGate(FrameProcessor):
             if self._ex.say_now:  # a clear yes and it worked: nothing for the LLM to add
                 return self._ex.say_now
             return ""
-        agent = self._ex.agent
-        if agent is not None and agent.busy and is_stop(said):  # kill switch for do_task
-            agent.cancel()
-            return "ठीक है, रोक दिया।"
+        if working and asks_status(said):
+            return agent.status_line()
         return ""

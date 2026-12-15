@@ -63,8 +63,11 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--only", default="")
+    ap.add_argument("--model", default="", help="use only this model (no fallbacks)")
     a = ap.parse_args()
     cfg = load_config()["agent"]["worker"]
+    if a.model:
+        cfg = cfg | {"model": a.model, "fallback_models": []}
     only = set(filter(None, a.only.split(",")))
     stamp = time.strftime("%Y-%m-%dT%H%M%S")
     (HERE / "results").mkdir(exist_ok=True)

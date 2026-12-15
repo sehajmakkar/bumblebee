@@ -2,12 +2,13 @@
 rate-limit fallback. No network; the scripts really run in the sandbox."""
 
 import asyncio
+import time
 from types import SimpleNamespace
 
 import pytest
 from google.genai import types
 
-from bumblebee.agent.executor import Executor, is_stop
+from bumblebee.agent.executor import ConfirmGate, Executor, asks_status, is_stop, stops_agent
 from bumblebee.agent.tools import default_tools
 from bumblebee.agent.worker import AgentWorker, deliver
 
@@ -152,11 +153,11 @@ def test_ruko_cancels_and_kills_the_script(setup):
 
     async def go():
         assert "कर रहा हूँ" in await w.start("slow thing", [])
-        assert "पहले से" in await w.start("another", [])  # one task at a time
         await asyncio.sleep(0.5)
-        assert w.cancel()
+        task = w.jobs[0].task
+        assert w.cancel() == "ठीक है, रोक दिया।"
         with pytest.raises(asyncio.CancelledError):
-            await w._task
+            await task
 
     asyncio.run(go())
     assert w.last["status"] == "cancelled" and not w.busy
@@ -205,3 +206,213 @@ def test_a_no_is_final_for_the_task(setup):
     assert "do not ask again" in last_response(w._client)["outcome"]
     asks = [line for line in setup.said if "Trash" in line]
     assert len(asks) == 1
+
+
+# ── several jobs at once (D-041) ─────────────────────────────────────────────────────────
+class ManyJobs(FakeGemini):
+    """One script per goal; every call takes `secs`, like the real model."""
+
+    def __init__(self, scripts, secs=0.0):
+        super().__init__([])
+        self.scripts, self.secs, self.now, self.most = scripts, secs, 0, 0
+
+    async def _gen(self, model, contents, config):
+        goal = next(g for g in self.scripts if f": {g}\n" in contents[0].parts[0].text)
+        self.now += 1
+        self.most = max(self.most, self.now)
+        try:
+            await asyncio.sleep(self.secs)
+        finally:
+            self.now -= 1
+        self.script = [self.scripts[goal].pop(0)]
+        return await super()._gen(model, contents, config)
+
+
+def done(say="हो गया।", **kw):
+    return [call("finish", say=say, ok=True, **kw)]
+
+
+async def until(check, secs=5.0):
+    async with asyncio.timeout(secs):
+        while not check():  # noqa: ASYNC110
+            await asyncio.sleep(0.01)
+
+
+async def user_says(ex, text):
+    """One user turn through the real gate → the line it speaks itself ("" = the LLM answers)."""
+    from pipecat.processors.aggregators.llm_context import LLMContext
+
+    ctx = LLMContext([{"role": "user", "content": text}])
+    return await ConfirmGate(ex)._decide(SimpleNamespace(context=ctx))
+
+
+def test_jobs_overlap_and_the_rest_wait_in_line(setup):
+    w = setup.make([], cfg={"max_parallel": 2})
+    w._client = ManyJobs({g: [done(f"{g} हो गया।")] for g in ("a", "b", "c")}, secs=0.3)
+
+    async def go():
+        t = time.perf_counter()
+        lines = [await w.start(g, [], g) for g in ("a", "b", "c")]
+        assert "line में" in w.status_line() or not w.jobs[2].t0
+        await until(lambda: not w.busy)
+        return lines, time.perf_counter() - t
+
+    (one, two, three), secs = asyncio.run(go())
+    assert "कर रहा हूँ" in one and "साथ में" in two and "line में" in three
+    assert w._client.most == 2  # never more than max_parallel
+    assert 0.55 < secs < 0.85  # two rounds of 0.3 s, not three
+    assert sorted(setup.said) == ["a हो गया।", "b हो गया।", "c हो गया।"]
+
+
+def test_the_same_job_is_not_started_twice(setup):
+    w = setup.make([])
+    w._client = ManyJobs({"x": [done()]}, secs=0.1)
+
+    async def go():
+        await w.start("x", [], "Word file")
+        assert "चल ही रहा है" in await w.start("x", [], "Word file")
+        await until(lambda: not w.busy)
+
+    asyncio.run(go())
+    assert len(setup.said) == 1
+
+
+def test_one_question_at_a_time_and_each_yes_reaches_its_own_job(setup):
+    """Two jobs want the Trash, a third is done: nobody talks over an open question."""
+    other = setup.src.with_name("other.txt")
+    other.write_text("x")
+    w = setup.make([])
+    w._client = ManyJobs({
+        "first": [[call("trash_files", paths=[str(setup.src)])], done("first ठीक।")],
+        "second": [[call("trash_files", paths=[str(other)])], done("second ठीक।")],
+        "third": [done("third ठीक।")],
+    })  # fmt: skip
+
+    async def go():
+        await w.start("first", [str(setup.src)], "first")
+        await w.start("second", [str(other)], "second")
+        await w.start("third", [], "third")
+        await until(lambda: setup.ex.pending)
+        await asyncio.sleep(0.3)
+        assert len(setup.said) == 1 and "report" in setup.said[0]
+        await user_says(setup.ex, "हाँ")
+        await until(lambda: setup.ex.pending)
+        assert "other" in setup.ex.pending.ask
+        await user_says(setup.ex, "नहीं")
+        await until(lambda: not w.busy)
+
+    asyncio.run(go())
+    rows = [line for line in open(setup.tmp / "actions.jsonl")]
+    confirmed = [line for line in rows if '"confirmed"' in line]
+    declined = [line for line in rows if '"declined"' in line]
+    assert len(confirmed) == 1 and "report.txt" in confirmed[0]
+    assert len(declined) == 1 and "other.txt" in declined[0]
+
+
+def test_stop_one_by_name_or_all(setup):
+    w = setup.make([])
+    w._client = ManyJobs({g: [done()] for g in ("a", "b", "c")}, secs=5)
+
+    async def go():
+        for g, label in (("a", "Word file"), ("b", "LinkedIn post"), ("c", "photos")):
+            await w.start(g, [], label)
+        await asyncio.sleep(0.05)
+        assert "तीन काम" in await user_says(setup.ex, "कब तक होगा ये सब?")
+        assert "LinkedIn post रोक" in await user_says(setup.ex, "वो LinkedIn वाला काम रोक दे")
+        await until(lambda: len(w.jobs) == 2)
+        assert [j.label for j in w.jobs] == ["Word file", "photos"]
+        assert "सब रोक" in await user_says(setup.ex, "रुको")
+        await until(lambda: not w.busy)
+
+    asyncio.run(go())
+    assert setup.said == []
+
+
+def test_stopped_before_its_first_step_is_gone_too(setup):
+    w = setup.make([])
+
+    async def go():
+        await w.start("x", [], "x")
+        w.cancel()
+        await until(lambda: not w.busy)
+
+    asyncio.run(go())
+
+
+def test_stopping_a_job_drops_its_open_question(setup):
+    w = setup.make([])
+    w._client = ManyJobs({"x": [[call("trash_files", paths=[str(setup.src)])], done()]})
+
+    async def go():
+        await w.start("x", [str(setup.src)], "x")
+        await until(lambda: setup.ex.pending)
+        assert "रोक दिया" in await user_says(setup.ex, "रुको")
+        await until(lambda: not w.busy)
+        assert setup.ex.pending is None
+        await user_says(setup.ex, "हाँ")  # a late yes has nothing to run
+
+    asyncio.run(go())
+    assert '"confirmed"' not in (setup.tmp / "actions.jsonl").read_text()
+
+
+def test_stop_words_while_a_question_is_open():
+    agent = SimpleNamespace(names_a_job=lambda said: "linkedin" in said.lower())
+    assert stops_agent("रुको", agent, asked=True) and stops_agent("बस", agent, asked=False)
+    assert not stops_agent("बस पहली वाली", agent, asked=True)  # an answer
+    assert stops_agent("वो LinkedIn वाला काम रोक दो यार", agent, asked=False)
+    assert not stops_agent("LinkedIn पे क्या लिखूँ आज", agent, asked=False)
+
+
+@pytest.mark.parametrize("text, is_it", [
+    ("कब तक होगा?", True), ("उसका status क्या है?", True), ("Word file बन गई क्या?", True),
+    ("कितना time लगेगा?", True), ("क्या हुआ?", True), ("OpenAI का latest update क्या है?", False),
+    ("JavaScript में closure क्या होता है?", False),
+])  # fmt: skip
+def test_asks_status(text, is_it):
+    assert asks_status(text) is is_it
+
+
+# ── slow models (C-040) ──────────────────────────────────────────────────────────────────
+class SlowGemini(FakeGemini):
+    def __init__(self, script, secs):
+        super().__init__(script)
+        self.secs, self.cancelled = secs, []
+
+    async def _gen(self, model, contents, config):
+        self.models.append(model)
+        try:
+            await asyncio.sleep(self.secs.get(model, 0))
+        except asyncio.CancelledError:
+            self.cancelled.append(model)
+            raise
+        self.models.pop()
+        return await super()._gen(model, contents, config)
+
+
+def slow(setup, script, secs, **cfg):
+    w = setup.make([], cfg={"model": "m1", "fallback_models": ["m2"], "slow_secs": 0.2, **cfg})
+    w._client = SlowGemini(script, secs)
+    return w
+
+
+def test_a_slow_model_loses_to_the_next_one(setup):
+    look = [call("run_shell", command="true", why="x")]
+    w = slow(setup, [look, done()], {"m1": 5.0})
+    t = time.perf_counter()
+    s = asyncio.run(w.run("x", []))
+    assert s["status"] == "done" and time.perf_counter() - t < 2
+    assert w._client.cancelled == ["m1"]  # once: step 2 goes straight to m2
+    assert 150 < s["wait_ms"] < 400
+
+
+def test_a_slow_first_answer_still_counts(setup):
+    w = slow(setup, [done()], {"m1": 0.4, "m2": 5.0})  # asked again, yet m1 wins
+    s = asyncio.run(w.run("x", []))
+    assert s["status"] == "done" and w._client.cancelled == ["m2"] and s["ms"] < 900
+
+
+def test_every_model_slow_ends_at_the_time_limit(setup):
+    w = slow(setup, [done()], {"m1": 9, "m2": 9}, task_secs=0.8)
+    s = asyncio.run(w.run("x", [], "Word file"))
+    assert s["status"] == "timeout" and sorted(w._client.cancelled) == ["m1", "m2"]
+    assert setup.said == ["Word file में बहुत time लग गया, रोक दिया।"]
