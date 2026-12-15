@@ -38,4 +38,4 @@ Calling the new argument `name` or `title` made no difference on Groq (6/6 each)
 ## Next
 
 1. Live voice test: two jobs back to back, "कब तक होगा?", stop one by name.
-2. Decide whether Flash-Lite goes first.
+2. ~~Decide whether Flash-Lite goes first.~~ Yes, since Dec 16 (D-042).

@@ -37,7 +37,7 @@ Newest first. Mark resolved entries with ✅.
 ### C-040 · The Word file never came: slow is not an error (Dec 15) ✅ fixed in evals, live voice test pending
 - **Symptom:** "make a Word file from this PDF" ran 180 s and stopped with nothing. Replay on a made-up PDF: 0/3.
 - **Root cause:** Gemini 3.5-flash took 18–33 s per call (1.1–3.9 s on Dec 10) and one fallback call hung for 88 s. We switch models on an error, never on slowness, and only the whole job has a time limit. In one replay a finished, checked file was thrown away because the limit hit before `finish`. The stop line doesn't name the job, so it sounded like another one had failed.
-- **Fix:** no answer in 8 s → the next model gets the same request too and the first answer wins (a hedged request), so it's never slower than waiting. Flash-Lite is now second in line, after passing 19/19 agent goals alone. The prompt has a tested PDF → Word recipe, and the stop line names the job. Word eval: 0/3 → 3/3, p50 36.9 s with Gemini still slow. Still open: handing over a finished file when the limit hits.
+- **Fix:** no answer in 8 s → the next model gets the same request too and the first answer wins (a hedged request), so it's never slower than waiting. Flash-Lite passed 19/19 agent goals alone and now goes first (D-042). The prompt has a tested PDF → Word recipe, and the stop line names the job. Word eval: 0/3 → 3/3, p50 36.9 s with Gemini still slow. Still open: handing over a finished file when the limit hits.
 - **Lesson:** put a timeout on every remote call, not just on the whole job; "slow" needs a fallback as much as "failed" does.
 
 ### C-039 · Given a search tool, the model ignored it and invented the news (Dec 10) ✅ resolved in evals, live voice test pending

@@ -73,7 +73,7 @@ Reads stay allowed (the script needs to read the chosen files). When the job fin
 - Fast lane: < 1 s voice-to-voice. Agent lane: expect **5–60 s** per task (several model calls + script runs). Measure p50/p95 per goal.
 - Sandbox start + a trivial script: **20 ms** (measured).
 - Step limit **12**, script timeout **30 s**, output fed back ≤ **2 KB** per step (tokens are money and context).
-- Model: `gemini-3.5-flash`, 1.1–3.9 s per call (Dec 10). `gemini-3.8-flash` (newest) was overloaded: 7–50 s, then 503s (C-037).
+- Model: `gemini-3.5-flash-lite` since Dec 16 (D-042). Before that `gemini-3.5-flash`: 1.1–3.9 s per call on Dec 10, 18–34 s on Dec 15. `gemini-3.8-flash` (newest) was overloaded: 7–50 s, then 503s (C-037).
 - Free tier: **5 requests/min per model**. A task is 4–6 requests, so a 429 moves the call to the next model (`fallback_models`), which then cools down for Google's retry delay.
 - First PDF compression: 120 s on 3.8-flash (99% model time, 0.6 s of scripts) → **13 s** on 3.5-flash with API hints.
 

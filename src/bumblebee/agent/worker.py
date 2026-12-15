@@ -485,7 +485,7 @@ class AgentWorker:
             ),
         )  # fmt: skip
         contents = [types.Content(role="user", parts=[types.Part(text=task)])]
-        model = self._cfg.get("model", "gemini-3.5-flash")
+        model = self._cfg.get("model", "gemini-3.5-flash-lite")
         for step in range(1, self._cfg.get("max_steps", 12) + 1):
             s["steps"] = step
             t = time.perf_counter()

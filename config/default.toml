@@ -63,10 +63,11 @@ max_steps = 6            # tool calls per user turn, then ask the human
 
 [agent.worker]            # M1: the background agent behind do_task (D-038, concept 24)
 enabled = true
-# Dec 10: gemini-3.8-flash answered in 7–50 s and 503'd ("high demand"); 3.5-flash: 1.1–3.9 s
-model = "gemini-3.5-flash"
+# D-042: 19/19 agent goals on its own. 3.5-flash took 18–34 s a call on Dec 15 (1.1–3.9 s on
+# Dec 10); 3.8-flash 7–50 s and 503s
+model = "gemini-3.5-flash-lite"
 # Free tier: 5 requests/min per model, so a 429 moves the call to the next model (D-038)
-fallback_models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"]
+fallback_models = ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.7-flash"]
 slow_secs = 8.0          # no answer by then: ask the next model too, first answer wins (C-040)
 slow_rest_secs = 120     # …and try the slow one last for this long
 max_parallel = 3         # jobs at once, the rest wait in line (D-041). The limit is Gemini's
