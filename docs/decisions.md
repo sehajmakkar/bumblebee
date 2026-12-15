@@ -224,6 +224,13 @@ Cartesia: roman 95% / **mixed 98%** / deva 98% words recovered; Sarvam: 93% for 
 - **Trade-offs:** the pointer can rest on an unrelated window (logged as `shot_via` in `context.jsonl` so misses are measurable). An unchanged window id + title with changed content (scrolling) can give a stale description for up to 180 s; the age label lets the model hedge.
 - **Dec 8 05:01 update (C-024):** a narrow follow-up look ("the scale label") replaced the full description. Descriptions now accumulate per window (≤ 1,200 chars, oldest dropped), the eye writes a one-sentence overview of the whole window first (≤ 80 words, was 60), and a vision call gets 3 s instead of 6 s when earlier looks can answer (`vision_kept_timeout_secs`).
 
+## D-041 · Background jobs run in parallel: 3 at once, one voice (Dec 15) ✅ Decided
+- **Context:** `do_task` refused a second job while one ran. A job is > 99 % waiting for Gemini, so that refusal bought nothing.
+- **Choice:** one `asyncio` task per job with its own folder, sandbox, time limit and spoken name; a semaphore lets 3 run and the rest wait in line. Shared things get a lock: one question to the user at a time, one job placing its results at a time. "कब तक होगा?", "LinkedIn वाला रोक दो" and "रुको" are answered in code from the real job list.
+- **Why 3:** the limit is Gemini's free tier (5 requests/min per model), not the Mac. One config value, `max_parallel`.
+- **Measured:** three real jobs (Word, JPG, CSV total): 62.8 s one by one, 43.5 s together, one run each. Less than 3× because the jobs share the same rate limits.
+- **Rejected:** no cap (jobs would just sit in 429s); threads or a process per job (nothing to gain for waiting work, harder to cancel cleanly).
+
 ## D-040 · Live web search: Tavily for facts, Open-Meteo for weather, forced in code (Dec 10) ✅ Decided
 - **Context:** the bot couldn't answer anything live. Gemini's and Groq's built-in search aren't available on our free keys.
 - **Choice:** `look_up` (Tavily, `fast` depth, ≈ 0.7 s) and `weather` (Open-Meteo, 0.16–0.33 s warm, one LLM call) for the voice brain; `web_search` (≤ 5 per task) for the background agent. On clear live questions code forces the tool by name (C-039). Scripts still have no network.

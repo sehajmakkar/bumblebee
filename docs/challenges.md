@@ -28,16 +28,16 @@ Newest first. Mark resolved entries with ✅.
 
 <!-- entries go below, newest first -->
 
-### C-041 · The bot read its own planning aloud, then copied it (Dec 15) 🟡 open
+### C-041 · The bot read its own planning aloud, then copied it (Dec 15) ✅ fixed in tests, live voice test pending
 - **Symptom:** one reply was 959 characters of English planning ("Need concise Hinglish… No tool. Good."). The next two were `[attempt failed]` (silence) and "[tool: do_task]" spoken as words, so a PNG → JPG job never started.
 - **Root cause:** all three came from Cerebras, which answered 31 of 36 requests because Groq's input-token limit kept running out (C-034). The planning came as normal text with no `<think>` tags, which is all ThinkFilter looks for. It was then saved to history as a good example: replayed with that history Cerebras called the tool 2/5 times, without history 5/5.
-- **Fix:** not yet. Plan: stop planning text and tool names before the voice and before history, ask the model once more, and cut tokens so Groq answers.
+- **Fix:** `ThoughtFilter` between the LLM and the voice. Hindi streams straight through; a piece that is only English so far is held for a moment and checked for planning marks ("the user asks", a tool's name, `[tool: …]`). Once planning starts, the rest of that reply is dropped, because what follows is drafts of the same answer. If nothing was said yet, the model is asked once more. The three live leaks are now unit tests, and all 76 good lines from that call pass unchanged. Cutting tokens so Groq answers more often is still open (C-034).
 - **Lesson:** a fallback model is a second product: test it like the first. And one bad reply in history becomes the next reply's example.
 
-### C-040 · The Word file never came: slow is not an error (Dec 15) 🟡 open
+### C-040 · The Word file never came: slow is not an error (Dec 15) ✅ fixed in evals, live voice test pending
 - **Symptom:** "make a Word file from this PDF" ran 180 s and stopped with nothing. Replay on a made-up PDF: 0/3.
 - **Root cause:** Gemini 3.5-flash took 18–33 s per call (1.1–3.9 s on Dec 10) and one fallback call hung for 88 s. We switch models on an error, never on slowness, and only the whole job has a time limit. In one replay a finished, checked file was thrown away because the limit hit before `finish`. The stop line doesn't name the job, so it sounded like another one had failed.
-- **Fix:** not yet. Plan: a time limit per call that moves to the next model, hand over a finished file at the limit, name the job in the line.
+- **Fix:** no answer in 8 s → the next model gets the same request too and the first answer wins (a hedged request), so it's never slower than waiting. Flash-Lite is now second in line, after passing 19/19 agent goals alone. The prompt has a tested PDF → Word recipe, and the stop line names the job. Word eval: 0/3 → 3/3, p50 36.9 s with Gemini still slow. Still open: handing over a finished file when the limit hits.
 - **Lesson:** put a timeout on every remote call, not just on the whole job; "slow" needs a fallback as much as "failed" does.
 
 ### C-039 · Given a search tool, the model ignored it and invented the news (Dec 10) ✅ resolved in evals, live voice test pending
